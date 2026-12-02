@@ -30,7 +30,7 @@ class DashboardController extends Controller
 
         $summary = $this->buildSummaryMetrics($graparis);
 
-        $topGrapari = $graparis->sortByDesc(fn (Grapari $g) => $g->likes + $g->comments + $g->direct_chats)->first()
+        $topGrapari = $graparis->sortByDesc(fn (Grapari $g) => $g->total_contents)->first()
             ?? $graparis->first();
         $activeTab = $request->query('tab', 'dashboard');
 
@@ -38,7 +38,7 @@ class DashboardController extends Controller
             && $request->session()->get('grapari_branch_id');
         $branchGrapariId = $isBranchUser ? (int) $request->session()->get('grapari_branch_id') : null;
         $branchGrapari = $branchGrapariId ? $graparis->firstWhere('id', $branchGrapariId) : null;
-        $selectedGrapariId = $isBranchUser ? $branchGrapariId : $request->query('grapari');
+        $selectedGrapariId = $request->query('grapari');
 
         return view('dashboard', compact(
             'graparis',
@@ -55,31 +55,177 @@ class DashboardController extends Controller
     }
 
     /**
-     * Compute summary KPI metrics directly from the actual GraPARI totals (Likes, Komentar, Share).
+     * Compute summary KPI & Marketplace accumulation totals across all 10 GraPARI branches.
      *
      * @param  Collection<int, Grapari>  $graparis
      * @return array<string, int|string>
      */
     protected function buildSummaryMetrics(Collection $graparis): array
     {
-        $totalContents = (int) $graparis->sum('total_contents');
+        $mp1Total = (int) $graparis->sum('marketplace_1_posts');
+        $mp2Total = (int) $graparis->sum('marketplace_2_posts');
+        $mp3Total = (int) $graparis->sum('marketplace_3_posts');
+        $totalPosts = $mp1Total + $mp2Total + $mp3Total;
+
         $totalLikes = (int) $graparis->sum('likes');
         $totalComments = (int) $graparis->sum('comments');
         $totalShares = (int) $graparis->sum('direct_chats');
 
         return [
             'total_grapari' => $graparis->count(),
-            'total_konten' => max(0, $totalContents),
+            'total_mp1_posts' => max(0, $mp1Total),
+            'total_mp2_posts' => max(0, $mp2Total),
+            'total_mp3_posts' => max(0, $mp3Total),
+            'total_konten' => max(0, $totalPosts),
             'total_likes' => max(0, $totalLikes),
             'total_komentar' => max(0, $totalComments),
             'total_direct_chat' => max(0, $totalShares),
             'total_share' => max(0, $totalShares),
-            'growth_konten' => $totalContents > 0 ? '+100%' : '0%',
+            'growth_konten' => $totalPosts > 0 ? '+100%' : '0%',
             'growth_likes' => $totalLikes > 0 ? '+100%' : '0%',
             'growth_komentar' => $totalComments > 0 ? '+100%' : '0%',
             'growth_direct_chat' => $totalShares > 0 ? '+100%' : '0%',
             'growth_share' => $totalShares > 0 ? '+100%' : '0%',
         ];
+    }
+
+    /**
+     * Update Marketplace 1, 2, 3 account names and post counts for a GraPARI branch.
+     */
+    public function updateMarketplace(Request $request, Grapari $grapari): RedirectResponse|JsonResponse
+    {
+        if ($request->session()->get('grapari_role') === 'branch') {
+            $branchId = (int) $request->session()->get('grapari_branch_id');
+            if ($branchId !== (int) $grapari->id) {
+                abort(403, 'Anda hanya dapat mengubah data Marketplace GraPARI Anda sendiri.');
+            }
+        }
+
+        $validated = $request->validate([
+            'marketplace_1_name' => 'nullable|string|max:100',
+            'marketplace_1_posts' => 'required|integer|min:0|max:999999',
+            'marketplace_2_name' => 'nullable|string|max:100',
+            'marketplace_2_posts' => 'required|integer|min:0|max:999999',
+            'marketplace_3_name' => 'nullable|string|max:100',
+            'marketplace_3_posts' => 'required|integer|min:0|max:999999',
+        ]);
+
+        $mp1Posts = (int) $validated['marketplace_1_posts'];
+        $mp2Posts = (int) $validated['marketplace_2_posts'];
+        $mp3Posts = (int) $validated['marketplace_3_posts'];
+        $rowTotal = $mp1Posts + $mp2Posts + $mp3Posts;
+
+        $grapari->update([
+            'marketplace_1_name' => trim((string) ($validated['marketplace_1_name'] ?? '')) ?: null,
+            'marketplace_1_posts' => $mp1Posts,
+            'marketplace_2_name' => trim((string) ($validated['marketplace_2_name'] ?? '')) ?: null,
+            'marketplace_2_posts' => $mp2Posts,
+            'marketplace_3_name' => trim((string) ($validated['marketplace_3_name'] ?? '')) ?: null,
+            'marketplace_3_posts' => $mp3Posts,
+            'total_contents' => $rowTotal,
+        ]);
+
+        if ($request->expectsJson()) {
+            $allGraparis = Grapari::orderBy('rank')->get();
+
+            return response()->json([
+                'success' => true,
+                'message' => "Data Marketplace {$grapari->name} berhasil disimpan!",
+                'grapari' => $grapari->fresh(),
+                'summary' => $this->buildSummaryMetrics($allGraparis),
+            ]);
+        }
+
+        return redirect()->route('dashboard')
+            ->with('success', "Data Marketplace & jumlah postingan {$grapari->name} berhasil diperbarui!");
+    }
+
+    /**
+     * Save or update Postingan 1..5 slot (Facebook link, Likes, Komentar, Share) for a GraPARI branch.
+     */
+    public function saveGrapariPostSlot(Request $request, Grapari $grapari, int $slot, FacebookPostExtractor $extractor): RedirectResponse
+    {
+        if ($slot < 1 || $slot > 5) {
+            abort(404);
+        }
+
+        if ($request->session()->get('grapari_role') === 'branch') {
+            $branchId = (int) $request->session()->get('grapari_branch_id');
+            if ($branchId !== (int) $grapari->id) {
+                abort(403, 'Anda hanya dapat mengubah postingan GraPARI Anda sendiri.');
+            }
+        }
+
+        $validated = $request->validate([
+            'marketplace_slot' => 'nullable|integer|in:1,2,3',
+            'post_url' => 'nullable|url|max:500',
+            'fb_cookie' => 'nullable|string|max:4000',
+            'title' => 'nullable|string|max:180',
+            'likes' => 'nullable|integer|min:0',
+            'comments' => 'nullable|integer|min:0',
+            'shares' => 'nullable|integer|min:0',
+        ]);
+
+        $mpSlot = (int) ($validated['marketplace_slot'] ?? 1);
+
+        $existing = SocialContent::where('grapari_id', $grapari->id)
+            ->where('marketplace_slot', $mpSlot)
+            ->where('post_slot', $slot)
+            ->first();
+
+        $extracted = ! empty($validated['post_url'])
+            ? $extractor->extractFromUrl($validated['post_url'], $validated['fb_cookie'] ?? null)
+            : null;
+
+        $title = ! empty($validated['title'])
+            ? $validated['title']
+            : ($extracted['title'] ?? ($existing->title ?? "Postingan {$slot} — {$grapari->name}"));
+
+        $likes = isset($validated['likes']) && $validated['likes'] !== ''
+            ? (int) $validated['likes']
+            : ($extracted['likes'] ?? 0);
+
+        $comments = isset($validated['comments']) && $validated['comments'] !== ''
+            ? (int) $validated['comments']
+            : ($extracted['comments'] ?? 0);
+
+        $shares = isset($validated['shares']) && $validated['shares'] !== ''
+            ? (int) $validated['shares']
+            : ($extracted['shares'] ?? 0);
+
+        $publishedAt = ! empty($extracted['published_at'])
+            ? Carbon::parse($extracted['published_at'], config('app.timezone'))
+            : ($existing->published_at ?? now());
+
+        SocialContent::updateOrCreate(
+            [
+                'grapari_id' => $grapari->id,
+                'marketplace_slot' => $mpSlot,
+                'post_slot' => $slot,
+            ],
+            [
+                'post_url' => $validated['post_url'] ?? null,
+                'title' => $title,
+                'campaign_tag' => $extracted['campaign_tag'] ?? ($existing->campaign_tag ?? 'Paket JITU'),
+                'banner_subtitle' => $extracted['banner_subtitle'] ?? ($existing->banner_subtitle ?? 'Internet Lebih Cepat Harga Lebih Hemat!'),
+                'platform' => "Marketplace {$mpSlot}",
+                'likes' => $likes,
+                'comments' => $comments,
+                'direct_chats' => $shares,
+                'status' => 'Published',
+                'published_at' => $publishedAt,
+            ]
+        );
+
+        if (! $existing) {
+            $slotCol = "marketplace_{$mpSlot}_posts";
+            $grapari->increment($slotCol);
+        }
+
+        $this->recalculateAllGrapariAndTrendMetrics();
+
+        return redirect()->to(route('dashboard')."#grapari-posts-{$grapari->id}")
+            ->with('success', "Postingan {$slot} pada {$grapari->name} berhasil disimpan!");
     }
 
     /**
@@ -105,12 +251,14 @@ class DashboardController extends Controller
 
     /**
      * Store a new Facebook Marketplace / Personal post content item.
-     * Supports pasting only the Facebook URL and auto-populating all details & metrics.
+     * Automatically increments the selected Marketplace slot's post count.
      */
     public function storeContent(Request $request, FacebookPostExtractor $extractor): RedirectResponse
     {
         $validated = $request->validate([
             'grapari_id' => 'required|exists:graparis,id',
+            'marketplace_slot' => 'nullable|integer|in:1,2,3',
+            'post_slot' => 'nullable|integer|in:1,2,3,4,5',
             'post_url' => 'nullable|url|max:500',
             'fb_cookie' => 'nullable|string|max:4000',
             'title' => 'nullable|string|max:180',
@@ -139,18 +287,22 @@ class DashboardController extends Controller
             ? $validated['banner_subtitle']
             : ($extracted['banner_subtitle'] ?? 'Internet Lebih Cepat Harga Lebih Hemat!');
 
-        $likes = isset($validated['likes']) && $validated['likes'] !== ''
-            ? (int) $validated['likes']
-            : ($extracted['likes'] ?? 0);
+        $likes = $extracted
+            ? (int) $extracted['likes']
+            : (int) ($validated['likes'] ?? 0);
 
-        $comments = isset($validated['comments']) && $validated['comments'] !== ''
-            ? (int) $validated['comments']
-            : ($extracted['comments'] ?? 0);
+        $comments = $extracted
+            ? (int) $extracted['comments']
+            : (int) ($validated['comments'] ?? 0);
 
         $sharesInput = $validated['shares'] ?? $validated['direct_chats'] ?? null;
-        $shares = isset($sharesInput) && $sharesInput !== ''
-            ? (int) $sharesInput
-            : ($extracted['shares'] ?? 0);
+        $shares = $extracted
+            ? (int) $extracted['shares']
+            : (int) ($sharesInput ?? 0);
+
+        $extractedPublishedAt = ! empty($extracted['published_at'])
+            ? Carbon::parse($extracted['published_at'], config('app.timezone'))
+            : null;
 
         if (! empty($validated['set_featured'])) {
             SocialContent::query()->update(['is_featured' => false]);
@@ -160,25 +312,87 @@ class DashboardController extends Controller
             ? (int) $request->session()->get('grapari_branch_id')
             : (int) $validated['grapari_id'];
 
-        SocialContent::create([
-            'grapari_id' => $targetGrapariId,
-            'post_url' => $validated['post_url'] ?? null,
-            'title' => $title,
-            'campaign_tag' => $campaignTag,
-            'banner_subtitle' => $bannerSubtitle,
-            'platform' => 'Facebook Marketplace',
-            'likes' => $likes,
-            'comments' => $comments,
-            'direct_chats' => $shares,
-            'status' => 'Published',
-            'is_featured' => ! empty($validated['set_featured']),
-            'published_at' => now(),
-        ]);
+        $slot = (int) ($validated['marketplace_slot'] ?? 1);
+
+        $requestedPostSlot = ! empty($validated['post_slot']) ? (int) $validated['post_slot'] : null;
+
+        if ($requestedPostSlot) {
+            $existingSlotContent = SocialContent::where('grapari_id', $targetGrapariId)
+                ->where('marketplace_slot', $slot)
+                ->where('post_slot', $requestedPostSlot)
+                ->first();
+
+            SocialContent::updateOrCreate(
+                [
+                    'grapari_id' => $targetGrapariId,
+                    'marketplace_slot' => $slot,
+                    'post_slot' => $requestedPostSlot,
+                ],
+                [
+                    'post_url' => $validated['post_url'] ?? null,
+                    'title' => $title,
+                    'campaign_tag' => $campaignTag,
+                    'banner_subtitle' => $bannerSubtitle,
+                    'platform' => "Marketplace {$slot}",
+                    'likes' => $likes,
+                    'comments' => $comments,
+                    'direct_chats' => $shares,
+                    'status' => 'Published',
+                    'is_featured' => ! empty($validated['set_featured']),
+                    'published_at' => $extractedPublishedAt ?? ($existingSlotContent->published_at ?? now()),
+                ]
+            );
+
+            $targetGrapari = Grapari::find($targetGrapariId);
+            if ($targetGrapari && ! $existingSlotContent) {
+                $slotCol = "marketplace_{$slot}_posts";
+                $targetGrapari->increment($slotCol);
+            }
+        } else {
+            // Assign next available post_slot (1..5) for this GraPARI + Marketplace slot
+            $usedPostSlots = SocialContent::where('grapari_id', $targetGrapariId)
+                ->where('marketplace_slot', $slot)
+                ->whereNotNull('post_slot')
+                ->pluck('post_slot')
+                ->map(fn ($s) => (int) $s)
+                ->all();
+
+            $assignedPostSlot = null;
+            for ($s = 1; $s <= 5; $s++) {
+                if (! in_array($s, $usedPostSlots, true)) {
+                    $assignedPostSlot = $s;
+                    break;
+                }
+            }
+
+            SocialContent::create([
+                'grapari_id' => $targetGrapariId,
+                'marketplace_slot' => $slot,
+                'post_slot' => $assignedPostSlot,
+                'post_url' => $validated['post_url'] ?? null,
+                'title' => $title,
+                'campaign_tag' => $campaignTag,
+                'banner_subtitle' => $bannerSubtitle,
+                'platform' => "Marketplace {$slot}",
+                'likes' => $likes,
+                'comments' => $comments,
+                'direct_chats' => $shares,
+                'status' => 'Published',
+                'is_featured' => ! empty($validated['set_featured']),
+                'published_at' => $extractedPublishedAt ?? now(),
+            ]);
+
+            $targetGrapari = Grapari::find($targetGrapariId);
+            if ($targetGrapari) {
+                $slotCol = "marketplace_{$slot}_posts";
+                $targetGrapari->increment($slotCol);
+            }
+        }
 
         $this->recalculateAllGrapariAndTrendMetrics();
 
-        return redirect()->route('dashboard', ['grapari' => $targetGrapariId])
-            ->with('success', 'Konten Facebook Marketplace berhasil ditambahkan & seluruh grafik diperbarui!');
+        return redirect()->route('dashboard')
+            ->with('success', "Postingan berhasil ditambahkan ke Marketplace {$slot} ({$targetGrapari?->name})!");
     }
 
     /**
@@ -186,12 +400,21 @@ class DashboardController extends Controller
      */
     public function destroyContent(SocialContent $content): RedirectResponse
     {
-        $grapariId = $content->grapari_id;
+        $grapari = $content->grapari;
+        $slot = in_array((int) $content->marketplace_slot, [1, 2, 3], true) ? (int) $content->marketplace_slot : 1;
         $content->delete();
+
+        if ($grapari) {
+            $col = "marketplace_{$slot}_posts";
+            $grapari->update([
+                $col => max(0, (int) $grapari->{$col} - 1),
+            ]);
+        }
+
         $this->recalculateAllGrapariAndTrendMetrics();
 
-        return redirect()->route('dashboard', ['grapari' => $grapariId])
-            ->with('success', 'Konten berhasil dihapus & grafik telah diperbarui.');
+        return redirect()->route('dashboard')
+            ->with('success', 'Postingan berhasil dihapus & jumlah postingan telah diperbarui.');
     }
 
     /**
@@ -200,7 +423,7 @@ class DashboardController extends Controller
     public function syncContentMetrics(Request $request, SocialContent $content, FacebookPostExtractor $extractor): RedirectResponse
     {
         if (empty($content->post_url)) {
-            return redirect()->route('dashboard', ['grapari' => $content->grapari_id])
+            return redirect()->route('dashboard')
                 ->with('success', 'Konten tidak memiliki link Facebook untuk disinkronkan.');
         }
 
@@ -208,10 +431,10 @@ class DashboardController extends Controller
         $updated = $this->syncSingleContentRecord($content, $extractor, is_string($fbCookie) ? $fbCookie : null);
 
         $msg = $updated
-            ? "Metrik & grafik untuk \"{$content->title}\" berhasil diperbarui secara real-time dari Facebook!"
-            : "Metrik untuk \"{$content->title}\" sudah sesuai (atau link membutuhkan Cookie login FB).";
+            ? "Metrik untuk \"{$content->title}\" berhasil diperbarui secara real-time dari Facebook!"
+            : "Metrik untuk \"{$content->title}\" sudah sesuai.";
 
-        return redirect()->route('dashboard', ['grapari' => $content->grapari_id])
+        return redirect()->route('dashboard')
             ->with('success', $msg);
     }
 
@@ -280,19 +503,38 @@ class DashboardController extends Controller
 
         $extracted = $extractor->extractFromUrl($content->post_url, $fbCookie);
 
-        if (! $extracted['has_live_metrics']) {
+        if (! $extracted['has_live_metrics'] && ! $extracted['has_live_date']) {
             return false;
         }
 
-        $hasChanges = $extracted['likes'] !== $content->likes
-            || $extracted['comments'] !== $content->comments
-            || $extracted['shares'] !== $content->direct_chats;
+        $extractedDate = ! empty($extracted['published_at'])
+            ? Carbon::parse($extracted['published_at'], config('app.timezone'))
+            : null;
 
-        $content->update([
-            'likes' => $extracted['likes'],
-            'comments' => $extracted['comments'],
-            'direct_chats' => $extracted['shares'],
-        ]);
+        $hasMetricChanges = $extracted['has_live_metrics'] && (
+            $extracted['likes'] !== $content->likes
+            || $extracted['comments'] !== $content->comments
+            || $extracted['shares'] !== $content->direct_chats
+        );
+
+        $hasDateChanges = $extractedDate !== null
+            && (! $content->published_at || $extractedDate->timestamp !== $content->published_at->timestamp);
+
+        $hasChanges = $hasMetricChanges || $hasDateChanges;
+
+        $updatePayload = [];
+        if ($extracted['has_live_metrics']) {
+            $updatePayload['likes'] = $extracted['likes'];
+            $updatePayload['comments'] = $extracted['comments'];
+            $updatePayload['direct_chats'] = $extracted['shares'];
+        }
+        if ($extractedDate !== null) {
+            $updatePayload['published_at'] = $extractedDate;
+        }
+
+        if ($updatePayload !== []) {
+            $content->update($updatePayload);
+        }
 
         if ($hasChanges) {
             $this->recalculateAllGrapariAndTrendMetrics();
@@ -302,8 +544,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Recalculate every GraPARI's totals, average-per-content engagement rate,
-     * and rebuild the 30-day real-time daily trend metrics grouped by actual content date.
+     * Recalculate every GraPARI's totals, marketplace post counts, and engagement metrics.
      */
     public function recalculateAllGrapariAndTrendMetrics(): void
     {
@@ -312,19 +553,31 @@ class DashboardController extends Controller
 
         foreach ($allGraparis as $g) {
             $branchContents = $allContents->where('grapari_id', $g->id);
-            $count = $branchContents->count();
+
+            $linkedMp1 = $branchContents->where('marketplace_slot', 1)->count();
+            $linkedMp2 = $branchContents->where('marketplace_slot', 2)->count();
+            $linkedMp3 = $branchContents->where('marketplace_slot', 3)->count();
+
+            // Preserve manual post counts if higher than linked contents, otherwise sync at least linked count
+            $mp1Posts = max((int) $g->marketplace_1_posts, $linkedMp1);
+            $mp2Posts = max((int) $g->marketplace_2_posts, $linkedMp2);
+            $mp3Posts = max((int) $g->marketplace_3_posts, $linkedMp3);
+            $totalPosts = $mp1Posts + $mp2Posts + $mp3Posts;
+
             $likes = (int) $branchContents->sum('likes');
             $comments = (int) $branchContents->sum('comments');
             $shares = (int) $branchContents->sum('direct_chats');
             $branchInteractions = $likes + $comments + $shares;
 
-            // Engagement rate based on average interactions per content: (Likes + Komentar + Share) / Total Konten
-            $rate = $count > 0
-                ? round($branchInteractions / $count, 1)
+            $rate = $totalPosts > 0
+                ? round($branchInteractions / $totalPosts, 1)
                 : 0.0;
 
             $g->update([
-                'total_contents' => $count,
+                'marketplace_1_posts' => $mp1Posts,
+                'marketplace_2_posts' => $mp2Posts,
+                'marketplace_3_posts' => $mp3Posts,
+                'total_contents' => $totalPosts,
                 'likes' => $likes,
                 'comments' => $comments,
                 'direct_chats' => $shares,
@@ -339,8 +592,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Rebuild the monthly daily_metrics table for the current calendar month (1st to end of month),
-     * aggregating likes, comments, and shares by the real date each content was published.
+     * Rebuild the monthly daily_metrics table for the current calendar month.
      *
      * @param  Collection<int, SocialContent>  $allContents
      */
@@ -392,6 +644,6 @@ class DashboardController extends Controller
         Artisan::call('db:seed', ['--force' => true]);
 
         return redirect()->route('dashboard')
-            ->with('success', 'Seluruh konten telah dikosongkan dan data di-reset ke 0!');
+            ->with('success', 'Seluruh data Marketplace GraPARI telah di-reset ke 0!');
     }
 }

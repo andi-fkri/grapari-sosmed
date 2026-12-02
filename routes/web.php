@@ -11,6 +11,8 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::middleware(EnsureGrapariAuthenticated::class)->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::put('/graparis/{grapari}/marketplace', [DashboardController::class, 'updateMarketplace'])->name('graparis.marketplace.update');
+    Route::put('/graparis/{grapari}/posts/{slot}', [DashboardController::class, 'saveGrapariPostSlot'])->name('graparis.posts.save');
     Route::post('/contents/fetch-link', [DashboardController::class, 'fetchLinkMetrics'])->name('contents.fetch-link');
     Route::post('/contents/sync-all', [DashboardController::class, 'syncAllMetrics'])->name('contents.sync-all');
     Route::post('/contents', [DashboardController::class, 'storeContent'])->name('contents.store');

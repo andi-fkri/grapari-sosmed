@@ -58,12 +58,12 @@ class ExampleTest extends TestCase
 
         $dashboard = $this->get(route('dashboard'));
         $dashboard->assertOk();
-        $dashboard->assertSee('Dashboard Ternate');
+        $dashboard->assertDontSee('Dashboard Ternate');
         $dashboard->assertSee('Tambah Konten');
         $dashboard->assertSee('GraPARI Ternate');
     }
 
-    public function test_the_dashboard_returns_a_successful_response_with_seeded_data(): void
+    public function test_the_dashboard_renders_the_10_grapari_marketplace_table_and_totals(): void
     {
         $this->seed();
 
@@ -72,6 +72,26 @@ class ExampleTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('GraPARI Social Media Monitoring');
         $response->assertSee('Cluster Northern Manado');
+        $response->assertSee('Tabel Monitoring Marketplace per GraPARI');
+        $response->assertSee('Marketplace 1');
+        $response->assertSee('Marketplace 2');
+        $response->assertSee('Marketplace 3');
+        $response->assertSee('Akumulasi Total Jumlah Postingan dari Semua Marketplace');
+        $response->assertSee('Rincian Pecahan Marketplace &amp; Postingan per GraPARI', false);
+        $response->assertSee('Nama Marketplace');
+        $response->assertSee('Link to Facebook');
+        $response->assertSee('Postingan 1');
+        $response->assertSee('Postingan 5');
+        $response->assertSee('Lihat Detail');
+        $response->assertDontSee('Link Aktif:');
+        $response->assertDontSee('+ Isi Link FB');
+        $response->assertDontSee('✏️ Edit');
+        $response->assertSee('Nama GraPARI');
+        $response->assertDontSee('Urutan Postingan');
+        $response->assertDontSee('Judul / Keterangan Postingan');
+        $response->assertSee('id="inputLikes" name="likes" min="0" value="0" readonly', false);
+        $response->assertSee('id="inputComments" name="comments" min="0" value="0" readonly', false);
+        $response->assertSee('id="inputShares" name="shares" min="0" value="0" readonly', false);
         $response->assertSee('GraPARI Manado');
         $response->assertSee('GraPARI Ternate');
         $response->assertSee('GraPARI Tomohon');
@@ -82,116 +102,155 @@ class ExampleTest extends TestCase
         $response->assertSee('GraPARI Obi');
         $response->assertSee('GraPARI Weda');
         $response->assertSee('GraPARI Labuha');
-        $response->assertSee('Total Share');
-        $response->assertSee('Auto-Sync');
-        $response->assertSee('Belum Ada Konten');
-        $response->assertSee('0.0%');
-        $this->assertSame(0, SocialContent::count());
     }
 
-    public function test_it_can_auto_fetch_metrics_from_a_facebook_post_link(): void
-    {
-        $response = $this->withSession(['grapari_authenticated' => true])
-            ->postJson(route('contents.fetch-link'), [
-                'post_url' => 'https://www.facebook.com/marketplace/item/1148920394817263/',
-            ]);
-
-        $response->assertOk()
-            ->assertJson([
-                'success' => true,
-            ])
-            ->assertJsonStructure([
-                'success',
-                'data' => [
-                    'post_url',
-                    'title',
-                    'campaign_tag',
-                    'banner_subtitle',
-                    'likes',
-                    'comments',
-                    'shares',
-                    'post_type',
-                    'source_mode',
-                ],
-            ]);
-    }
-
-    public function test_it_can_store_content_by_only_pasting_facebook_url(): void
+    public function test_it_can_update_marketplace_names_and_post_counts_and_accumulate_totals(): void
     {
         $this->seed();
 
+        $manado = Grapari::where('short_name', 'Manado')->firstOrFail();
+        $ternate = Grapari::where('short_name', 'Ternate')->firstOrFail();
+
+        $this->withSession(['grapari_authenticated' => true])
+            ->put(route('graparis.marketplace.update', $manado->id), [
+                'marketplace_1_name' => 'Toko IndiHome Manado A',
+                'marketplace_1_posts' => 12,
+                'marketplace_2_name' => 'Toko IndiHome Manado B',
+                'marketplace_2_posts' => 8,
+                'marketplace_3_name' => 'Toko IndiHome Manado C',
+                'marketplace_3_posts' => 5,
+            ])
+            ->assertRedirect(route('dashboard'));
+
+        $this->withSession(['grapari_authenticated' => true])
+            ->put(route('graparis.marketplace.update', $ternate->id), [
+                'marketplace_1_name' => 'FB Ternate 1',
+                'marketplace_1_posts' => 10,
+                'marketplace_2_name' => 'FB Ternate 2',
+                'marketplace_2_posts' => 4,
+                'marketplace_3_name' => 'FB Ternate 3',
+                'marketplace_3_posts' => 6,
+            ])
+            ->assertRedirect(route('dashboard'));
+
+        $manado->refresh();
+        $this->assertSame(25, $manado->total_contents);
+
+        $dashboard = $this->withSession(['grapari_authenticated' => true])->get('/');
+        $dashboard->assertOk();
+        $dashboard->assertSee('Toko IndiHome Manado A');
+        $dashboard->assertSee('45');
+    }
+
+    public function test_it_can_store_content_with_real_facebook_date_and_readonly_metrics(): void
+    {
+        $this->seed();
+
+        $fiveDaysAgoTs = now()->subDays(5)->setTime(10, 15, 0)->timestamp;
+
         Http::fake([
             '*' => Http::response(
-                '<html><head><meta property="og:title" content="Promo IndiHome Paket JITU Manado" /></head><body><script type="application/json">{"reaction_count":{"count":142},"total_comment_count":29,"share_count":{"count":18}}</script></body></html>',
+                '<html><head><meta property="og:title" content="Promo IndiHome Paket JITU Manado" /></head><body><script type="application/json">{"creation_time":'.$fiveDaysAgoTs.',"reaction_count":{"count":142},"total_comment_count":29,"share_count":{"count":18}}</script></body></html>',
                 200
             ),
         ]);
 
         $grapari = Grapari::firstOrFail();
-        $initialContents = $grapari->total_contents;
-
         $fbUrl = 'https://www.facebook.com/share/p/19xKmLpQ7B/';
 
         $response = $this->withSession(['grapari_authenticated' => true])
             ->post(route('contents.store'), [
                 'grapari_id' => $grapari->id,
+                'marketplace_slot' => 2,
                 'post_url' => $fbUrl,
+                'likes' => 0,
+                'comments' => 0,
+                'shares' => 0,
             ]);
 
-        $response->assertRedirect(route('dashboard', ['grapari' => $grapari->id]));
+        $response->assertRedirect(route('dashboard'));
 
         $created = SocialContent::where('post_url', $fbUrl)->first();
         $this->assertNotNull($created);
-        $this->assertSame('Promo IndiHome Paket JITU Manado', $created->title);
+        $this->assertSame(2, (int) $created->marketplace_slot);
         $this->assertSame(142, $created->likes);
         $this->assertSame(29, $created->comments);
         $this->assertSame(18, $created->direct_chats);
+        $this->assertSame($fiveDaysAgoTs, $created->published_at?->timestamp);
 
         $grapari->refresh();
-        $this->assertSame($initialContents + 1, $grapari->total_contents);
+        $this->assertSame(1, (int) $grapari->marketplace_2_posts);
+        $this->assertSame(1, (int) $grapari->total_contents);
+
+        $dashboard = $this->withSession(['grapari_authenticated' => true])->get('/');
+        $dashboard->assertOk();
+        $dashboard->assertSee('href="'.$fbUrl.'"', false);
+        $dashboard->assertSee('142');
+        $dashboard->assertSee('29');
+        $dashboard->assertSee('18');
     }
 
-    public function test_auto_sync_updates_content_and_grapari_metrics_when_facebook_counts_change(): void
+    public function test_fetch_link_endpoint_reads_facebook_post_date_and_metrics(): void
     {
         $this->seed();
 
-        $grapari = Grapari::firstOrFail();
-        $fbUrl = 'https://www.facebook.com/share/p/19xKmLpQ7B/';
-
-        $content = SocialContent::create([
-            'grapari_id' => $grapari->id,
-            'post_url' => $fbUrl,
-            'title' => 'Promo IndiHome Paket JITU Manado',
-            'campaign_tag' => 'Paket JITU',
-            'banner_subtitle' => 'Internet Lebih Cepat Harga Lebih Hemat!',
-            'platform' => 'Facebook Marketplace',
-            'likes' => 100,
-            'comments' => 20,
-            'direct_chats' => 10,
-            'status' => 'Published',
-            'is_featured' => true,
-            'published_at' => now(),
-        ]);
+        $threeDaysAgoTs = now()->subDays(3)->setTime(14, 30, 0)->timestamp;
 
         Http::fake([
             '*' => Http::response(
-                '<html><head><meta property="og:title" content="Promo IndiHome Paket JITU Manado" /></head><body><script type="application/json">{"reaction_count":{"count":155},"total_comment_count":35,"share_count":{"count":24}}</script></body></html>',
+                '<html><head><meta property="og:title" content="IndiHome Promo Manado" /></head><body><abbr data-utime="'.$threeDaysAgoTs.'">3 hari yang lalu</abbr><script type="application/json">{"reaction_count":{"count":77},"total_comment_count":15,"share_count":{"count":9}}</script></body></html>',
                 200
             ),
         ]);
 
-        $response = $this->withSession(['grapari_authenticated' => true])
-            ->postJson(route('contents.sync-all'));
-
-        $response->assertOk()
-            ->assertJson([
-                'success' => true,
-                'updated_count' => 1,
+        $res = $this->withSession(['grapari_authenticated' => true])
+            ->postJson(route('contents.fetch-link'), [
+                'post_url' => 'https://www.facebook.com/share/p/sample123/',
             ]);
 
-        $content->refresh();
-        $this->assertSame(155, $content->likes);
-        $this->assertSame(35, $content->comments);
-        $this->assertSame(24, $content->direct_chats);
+        $res->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.likes', 77)
+            ->assertJsonPath('data.comments', 15)
+            ->assertJsonPath('data.shares', 9)
+            ->assertJsonPath('data.has_live_date', true)
+            ->assertJsonPath('data.has_live_metrics', true);
+    }
+
+    public function test_it_can_save_postingan_1_to_5_slot_with_fb_link_likes_comments_and_shares(): void
+    {
+        $this->seed();
+
+        $manado = Grapari::where('short_name', 'Manado')->firstOrFail();
+
+        $this->withSession(['grapari_authenticated' => true])
+            ->put(route('graparis.posts.save', ['grapari' => $manado->id, 'slot' => 3]), [
+                'marketplace_slot' => 1,
+                'post_url' => 'https://www.facebook.com/share/p/19xKmLpQ7B/',
+                'title' => 'Promo Paket JITU Manado Post 3',
+                'likes' => 45,
+                'comments' => 12,
+                'shares' => 7,
+            ])
+            ->assertRedirect();
+
+        $saved = SocialContent::where('grapari_id', $manado->id)
+            ->where('post_slot', 3)
+            ->first();
+
+        $this->assertNotNull($saved);
+        $this->assertSame('https://www.facebook.com/share/p/19xKmLpQ7B/', $saved->post_url);
+        $this->assertSame(45, $saved->likes);
+        $this->assertSame(12, $saved->comments);
+        $this->assertSame(7, $saved->direct_chats);
+
+        $detailDashboard = $this->withSession(['grapari_authenticated' => true])
+            ->get(route('dashboard', ['grapari' => $manado->id]));
+        $detailDashboard->assertOk();
+        $detailDashboard->assertSee('Kembali ke Dashboard');
+        $detailDashboard->assertSee('Grafik Line Konten — Marketplace 1');
+        $detailDashboard->assertSee('Grafik Line Konten — Marketplace 2');
+        $detailDashboard->assertSee('Grafik Line Konten — Marketplace 3');
+        $detailDashboard->assertDontSee('Daftar Konten');
     }
 }

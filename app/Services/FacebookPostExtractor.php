@@ -2,14 +2,15 @@
 
 namespace App\Services;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class FacebookPostExtractor
 {
     /**
-     * Extract post title, campaign tag, subtitle, and real engagement metrics (likes, comments, shares)
-     * from a Facebook post URL.
+     * Extract post title, campaign tag, subtitle, publish timestamp, and real engagement metrics
+     * (likes, comments, shares) from a Facebook post URL.
      *
      * @return array{
      *     post_url: string,
@@ -20,6 +21,9 @@ class FacebookPostExtractor
      *     likes: int,
      *     comments: int,
      *     shares: int,
+     *     published_at: ?string,
+     *     published_display: ?string,
+     *     has_live_date: bool,
      *     post_type: string,
      *     source_mode: string,
      *     has_live_metrics: bool,
@@ -45,15 +49,21 @@ class FacebookPostExtractor
         $comments = (int) ($liveData['comments'] ?? 0);
         $shares = (int) ($liveData['shares'] ?? 0);
 
+        $publishedAt = $liveData['published_at'];
+        $hasLiveDate = $publishedAt instanceof Carbon;
+        $publishedAtIso = $hasLiveDate ? $publishedAt->toDateTimeString() : null;
+        $publishedDisplay = $hasLiveDate ? $publishedAt->format('d M Y • H:i') : null;
+
         if ($hasLiveMetrics) {
             $sourceMode = 'live_facebook';
-            $message = "Data asli berhasil dibaca dari Facebook: {$likes} Likes • {$comments} Komentar • {$shares} Share";
+            $dateNote = $hasLiveDate ? " • Tanggal Post FB: {$publishedDisplay}" : '';
+            $message = "Data asli berhasil dibaca dari Facebook: {$likes} Likes • {$comments} Komentar • {$shares} Share{$dateNote}";
         } elseif ($postType === 'Facebook Marketplace Listing') {
             $sourceMode = 'marketplace_listing';
-            $message = 'Judul terbaca. Catatan: Halaman produk Marketplace (marketplace/item) di Facebook memang tidak menampilkan angka Like, Komen & Share secara publik. Silakan isi angkanya atau gunakan link postingan Feed/Grup.';
+            $message = 'Halaman produk Marketplace (marketplace/item) di Facebook umumnya tidak menampilkan angka Like, Komen & Share secara publik tanpa login/cookie.';
         } else {
             $sourceMode = 'login_restricted';
-            $message = 'Facebook membatasi pembacaan angka Like/Komen/Share tanpa login pada link ini (privasi akun/anti-bot FB). Silakan masukkan angkanya atau isi Cookie FB (opsional).';
+            $message = 'Facebook membatasi pembacaan angka Like/Komen/Share tanpa login pada link ini (privasi akun/anti-bot FB).';
         }
 
         return [
@@ -65,6 +75,9 @@ class FacebookPostExtractor
             'likes' => max(0, $likes),
             'comments' => max(0, $comments),
             'shares' => max(0, $shares),
+            'published_at' => $publishedAtIso,
+            'published_display' => $publishedDisplay,
+            'has_live_date' => $hasLiveDate,
             'post_type' => $postType,
             'source_mode' => $sourceMode,
             'has_live_metrics' => $hasLiveMetrics,
@@ -105,10 +118,10 @@ class FacebookPostExtractor
     /**
      * Multi-stage fetch:
      * 1. Crawler OpenGraph fetch (resolves /share/p/ shortlinks to canonical URL & reads og:title / og:description)
-     * 2. Desktop Comet SSR fetch (parses Relay JSON reaction_count, total_comment_count, share_count)
+     * 2. Desktop Comet SSR fetch (parses Relay JSON reaction_count, total_comment_count, share_count, creation_time)
      * 3. Facebook Official Embed Plugin fetch (/plugins/post.php)
      *
-     * @return array{canonical_url: string, title: ?string, subtitle: ?string, likes: ?int, comments: ?int, shares: ?int}
+     * @return array{canonical_url: string, title: ?string, subtitle: ?string, likes: ?int, comments: ?int, shares: ?int, published_at: ?Carbon}
      */
     protected function fetchPublicPageData(string $url, ?string $fbCookie = null): array
     {
@@ -119,6 +132,7 @@ class FacebookPostExtractor
             'likes' => null,
             'comments' => null,
             'shares' => null,
+            'published_at' => null,
         ];
 
         if (! filter_var($url, FILTER_VALIDATE_URL)) {
@@ -152,15 +166,16 @@ class FacebookPostExtractor
 
                 $this->populateTitleAndSubtitleFromHtml($crawlerHtml, $result);
                 $this->mergeMetrics($result, $this->parsePublicMetricsFromHtml($crawlerHtml));
+                $this->mergePublishedAt($result, $this->parsePublishedAtFromHtml($crawlerHtml));
             }
         } catch (\Throwable) {
             // Continue to Stage 2
         }
 
-        // Stage 2: Fetch with Desktop Chrome Navigation headers to extract Comet Relay JSON counts
+        // Stage 2: Fetch with Desktop Chrome Navigation headers to extract Comet Relay JSON counts & timestamp
         $targetUrls = array_unique([$result['canonical_url'], $url]);
         foreach ($targetUrls as $targetUrl) {
-            if ($result['likes'] !== null && $result['comments'] !== null && $result['shares'] !== null) {
+            if ($result['likes'] !== null && $result['comments'] !== null && $result['shares'] !== null && $result['published_at'] !== null) {
                 break;
             }
 
@@ -196,6 +211,7 @@ class FacebookPostExtractor
 
                     $this->populateTitleAndSubtitleFromHtml($browserHtml, $result);
                     $this->mergeMetrics($result, $this->parsePublicMetricsFromHtml($browserHtml));
+                    $this->mergePublishedAt($result, $this->parsePublishedAtFromHtml($browserHtml));
                 }
             } catch (\Throwable) {
                 // Continue to Stage 3
@@ -203,7 +219,7 @@ class FacebookPostExtractor
         }
 
         // Stage 3: Try Facebook's official public post embed widget (/plugins/post.php)
-        if ($result['likes'] === null && $result['comments'] === null && $result['shares'] === null) {
+        if ($result['likes'] === null || $result['comments'] === null || $result['shares'] === null || $result['published_at'] === null) {
             try {
                 $embedUrl = 'https://www.facebook.com/plugins/post.php?href='.urlencode($result['canonical_url']).'&show_text=true&width=500';
                 $embedHeaders = [
@@ -225,6 +241,7 @@ class FacebookPostExtractor
                     $this->populateTitleAndSubtitleFromHtml($embedHtml, $result);
                     $this->mergeMetrics($result, $this->parsePublicMetricsFromHtml($embedHtml));
                     $this->mergeMetrics($result, $this->parseEmbedPluginHtml($embedHtml));
+                    $this->mergePublishedAt($result, $this->parsePublishedAtFromHtml($embedHtml));
                 }
             } catch (\Throwable) {
                 // Ignore embed errors
@@ -279,7 +296,7 @@ class FacebookPostExtractor
     }
 
     /**
-     * @param  array{canonical_url: string, title: ?string, subtitle: ?string, likes: ?int, comments: ?int, shares: ?int}  $target
+     * @param  array{canonical_url: string, title: ?string, subtitle: ?string, likes: ?int, comments: ?int, shares: ?int, published_at: ?Carbon}  $target
      * @param  array{likes: ?int, comments: ?int, shares: ?int}  $source
      */
     protected function mergeMetrics(array &$target, array $source): void
@@ -293,6 +310,158 @@ class FacebookPostExtractor
         if ($target['shares'] === null && $source['shares'] !== null) {
             $target['shares'] = $source['shares'];
         }
+    }
+
+    /**
+     * @param  array{canonical_url: string, title: ?string, subtitle: ?string, likes: ?int, comments: ?int, shares: ?int, published_at: ?Carbon}  $target
+     */
+    protected function mergePublishedAt(array &$target, ?Carbon $publishedAt): void
+    {
+        if ($target['published_at'] === null && $publishedAt !== null) {
+            $target['published_at'] = $publishedAt;
+        }
+    }
+
+    /**
+     * Extract the original Facebook post creation date/time from OpenGraph tags, Comet Relay JSON,
+     * data-utime attributes, or localized date strings.
+     */
+    protected function parsePublishedAtFromHtml(string $html): ?Carbon
+    {
+        $timezone = (string) config('app.timezone', 'Asia/Makassar');
+        $minTimestamp = 1262304000; // 2010-01-01 00:00:00 UTC
+        $maxTimestamp = Carbon::now($timezone)->addDay()->timestamp;
+
+        // 1. OpenGraph / Schema.org ISO meta properties
+        foreach (['article:published_time', 'og:updated_time', 'pubdate'] as $metaProp) {
+            $metaVal = $this->extractMetaContent($html, $metaProp);
+            if ($metaVal) {
+                $parsed = $this->parseDateStringToCarbon($metaVal, $timezone, $minTimestamp, $maxTimestamp);
+                if ($parsed !== null) {
+                    return $parsed;
+                }
+            }
+        }
+
+        $isoJsonPatterns = [
+            '/"datePublished"\s*:\s*"([^"]+)"/i',
+            '/"uploadDate"\s*:\s*"([^"]+)"/i',
+            '/"created_time"\s*:\s*"([^"]+)"/i',
+            '/"published_time"\s*:\s*"([^"]+)"/i',
+            '/<time[^>]+datetime=["\']([^"\']+)["\']/i',
+        ];
+
+        foreach ($isoJsonPatterns as $pattern) {
+            if (preg_match($pattern, $html, $m)) {
+                $parsed = $this->parseDateStringToCarbon($m[1], $timezone, $minTimestamp, $maxTimestamp);
+                if ($parsed !== null) {
+                    return $parsed;
+                }
+            }
+        }
+
+        // 2. UNIX epoch timestamps from embed plugin (data-utime) and Facebook Comet Relay JSON
+        $unixPatterns = [
+            '/data-utime=["\'](\d{10})["\']/i',
+            '/"timestamp"\s*:\s*\{\s*"story"\s*:\s*\{[^}]{0,400}"creation_time"\s*:\s*(\d{10})/i',
+            '/"publish_time"\s*:\s*(\d{10})/i',
+            '/"creation_time"\s*:\s*(\d{10})/i',
+            '/"created_time"\s*:\s*(\d{10})/i',
+            '/"published_time"\s*:\s*(\d{10})/i',
+        ];
+
+        foreach ($unixPatterns as $pattern) {
+            if (preg_match($pattern, $html, $m)) {
+                $ts = (int) $m[1];
+                if ($ts >= $minTimestamp && $ts <= $maxTimestamp) {
+                    return Carbon::createFromTimestamp($ts, $timezone);
+                }
+            }
+        }
+
+        // 3. Human-readable / localized date strings in <abbr> / embed timestamps
+        $humanPatterns = [
+            '/<abbr[^>]+title=["\']([^"\']+)["\']/i',
+            '/<abbr[^>]*>([^<]{3,80})<\/abbr>/i',
+            '/class="[^"]*timestampContent[^"]*"[^>]*>([^<]{3,80})<\//i',
+        ];
+
+        foreach ($humanPatterns as $pattern) {
+            if (preg_match($pattern, $html, $m)) {
+                $raw = html_entity_decode(trim($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $parsed = $this->parseDateStringToCarbon($raw, $timezone, $minTimestamp, $maxTimestamp);
+                if ($parsed !== null) {
+                    return $parsed;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Parse ISO, English, or Indonesian date strings and relative timestamps into Carbon.
+     */
+    protected function parseDateStringToCarbon(string $raw, string $timezone, int $minTimestamp, int $maxTimestamp): ?Carbon
+    {
+        $clean = trim($raw);
+        if ($clean === '') {
+            return null;
+        }
+
+        $now = Carbon::now($timezone);
+        $lower = strtolower($clean);
+
+        // Relative times in Indonesian / English (e.g., "2 hari yang lalu", "3 days ago", "Kemarin")
+        if (preg_match('/(\d+)\s*(menit|mnt|minute|minutes|min)\s*(?:yang\s+lalu|lalu|ago)/i', $lower, $m)) {
+            return $now->copy()->subMinutes((int) $m[1]);
+        }
+        if (preg_match('/(\d+)\s*(jam|hour|hours|hr|hrs)\s*(?:yang\s+lalu|lalu|ago)/i', $lower, $m)) {
+            return $now->copy()->subHours((int) $m[1]);
+        }
+        if (preg_match('/(\d+)\s*(hari|day|days)\s*(?:yang\s+lalu|lalu|ago)/i', $lower, $m)) {
+            return $now->copy()->subDays((int) $m[1]);
+        }
+        if (preg_match('/(\d+)\s*(minggu|week|weeks)\s*(?:yang\s+lalu|lalu|ago)/i', $lower, $m)) {
+            return $now->copy()->subWeeks((int) $m[1]);
+        }
+        if (preg_match('/(\d+)\s*(bulan|month|months)\s*(?:yang\s+lalu|lalu|ago)/i', $lower, $m)) {
+            return $now->copy()->subMonths((int) $m[1]);
+        }
+        if (str_contains($lower, 'kemarin') || str_contains($lower, 'yesterday')) {
+            return $now->copy()->subDay();
+        }
+
+        // Translate Indonesian weekdays, months, and time connectors to English for Carbon
+        $normalized = str_ireplace(
+            [
+                'Senin,', 'Selasa,', 'Rabu,', 'Kamis,', 'Jumat,', 'Sabtu,', 'Minggu,',
+                'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu',
+                'Januari', 'Februari', 'Maret', 'Mei', 'Juni', 'Juli', 'Agustus', 'Oktober', 'Desember',
+                'Agu', 'Okt', 'Des',
+                'pukul ', 'jam ', ' at ',
+            ],
+            [
+                '', '', '', '', '', '', '',
+                '', '', '', '', '', '', '',
+                'January', 'February', 'March', 'May', 'June', 'July', 'August', 'October', 'December',
+                'Aug', 'Oct', 'Dec',
+                '', '', ' ',
+            ],
+            $clean
+        );
+        $normalized = preg_replace('/(\d{1,2})\.(\d{2})(?:\s*(?:WITA|WIB|WIT))?/i', '$1:$2', trim($normalized)) ?? $normalized;
+
+        try {
+            $parsed = Carbon::parse($normalized, $timezone)->setTimezone($timezone);
+            if ($parsed->timestamp >= $minTimestamp && $parsed->timestamp <= $maxTimestamp) {
+                return $parsed;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return null;
     }
 
     /**

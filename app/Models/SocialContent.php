@@ -9,6 +9,8 @@ class SocialContent extends Model
 {
     protected $fillable = [
         'grapari_id',
+        'marketplace_slot',
+        'post_slot',
         'post_url',
         'title',
         'campaign_tag',

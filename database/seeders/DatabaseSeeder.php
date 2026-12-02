@@ -84,6 +84,12 @@ class DatabaseSeeder extends Seeder
 
         foreach ($graparisData as $g) {
             Grapari::create(array_merge($g, [
+                'marketplace_1_name' => 'FB MP '.$g['short_name'].' 1',
+                'marketplace_1_posts' => 0,
+                'marketplace_2_name' => 'FB MP '.$g['short_name'].' 2',
+                'marketplace_2_posts' => 0,
+                'marketplace_3_name' => 'FB MP '.$g['short_name'].' 3',
+                'marketplace_3_posts' => 0,
                 'total_contents' => 0,
                 'likes' => 0,
                 'comments' => 0,
