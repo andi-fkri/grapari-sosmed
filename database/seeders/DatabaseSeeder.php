@@ -64,18 +64,12 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'rank' => 8,
-                'name' => 'GraPARI Obi',
-                'short_name' => 'Obi',
-                'address' => 'Jl. Raya Laiwui, Pulau Obi, Halmahera Selatan',
-            ],
-            [
-                'rank' => 9,
                 'name' => 'GraPARI Weda',
                 'short_name' => 'Weda',
                 'address' => 'Jl. Raya Were, Weda, Halmahera Tengah',
             ],
             [
-                'rank' => 10,
+                'rank' => 9,
                 'name' => 'GraPARI Labuha',
                 'short_name' => 'Labuha',
                 'address' => 'Jl. Karet Putih, Labuha, Bacan, Halmahera Selatan',
@@ -117,6 +111,16 @@ class DatabaseSeeder extends Seeder
                 'JUAL BELI TERNATE',
                 'JUAL BELI AREA TERNATE MALUKU UTARA DAN SEKITARNYA',
                 'Jual Beli Online Wilayah Ternate',
+            ],
+            'Weda' => [
+                'jual beli weda - lelilef',
+                'jual beli weda lelilef sekitarnya',
+                'JUAL BELI AREA WEDA - LELILEF ( HALTENG)',
+            ],
+            'Labuha' => [
+                'Jual Beli Barang Bacan Labuha',
+                'Jual Beli Area Bacan',
+                'Jual Beli Area Labuha (BACAN)',
             ],
         ];
 

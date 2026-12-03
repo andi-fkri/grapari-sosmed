@@ -10,7 +10,7 @@ use Illuminate\View\View;
 class AuthController extends Controller
 {
     /**
-     * Map of the 10 GraPARI branch usernames to their short_name and default password.
+     * Map of the 9 GraPARI branch usernames to their short_name and default password.
      *
      * @var array<string, array{short_name: string, password: string}>
      */
@@ -22,7 +22,6 @@ class AuthController extends Controller
         'airmadidi' => ['short_name' => 'Airmadidi', 'password' => 'airmadidi'],
         'tahuna' => ['short_name' => 'Tahuna', 'password' => 'tahuna'],
         'tobelo' => ['short_name' => 'Tobelo', 'password' => 'tobelo'],
-        'obi' => ['short_name' => 'Obi', 'password' => 'obi'],
         'weda' => ['short_name' => 'Weda', 'password' => 'weda'],
         'labuha' => ['short_name' => 'Labuha', 'password' => 'labuha'],
     ];
@@ -57,7 +56,7 @@ class AuthController extends Controller
             return redirect()->route('dashboard');
         }
 
-        // 2. Check 10 GraPARI Branch Users (accepts "manado", "graparimanado", "grapari_manado", or "grapari manado")
+        // 2. Check 9 GraPARI Branch Users (accepts "manado", "graparimanado", "grapari_manado", or "grapari manado")
         $normalizedKey = preg_replace('/^grapari[\s_-]*/', '', $rawUsername) ?? $rawUsername;
         $normalizedKey = trim($normalizedKey);
 
@@ -83,7 +82,7 @@ class AuthController extends Controller
         return back()
             ->withInput($request->only('username'))
             ->withErrors([
-                'login' => 'Username atau password salah. Gunakan akun Admin atau salah satu dari 10 akun GraPARI.',
+                'login' => 'Username atau password salah. Gunakan akun Admin atau salah satu dari 9 akun GraPARI.',
             ]);
     }
 

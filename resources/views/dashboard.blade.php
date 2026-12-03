@@ -396,18 +396,18 @@
                     </div>
                 </div>
 
-                <div>
-                    <table id="marketplaceMonitoringTable" class="w-full lg:table-fixed text-left border-collapse">
+                <div class="overflow-x-auto">
+                    <table id="marketplaceMonitoringTable" class="w-full lg:table-fixed text-left border-collapse min-w-[920px] lg:min-w-0">
                         <colgroup class="hidden lg:table-column-group">
                             <col style="width: 4%;">
-                            <col style="width: 17%;">
-                            <col style="width: 14.5%;">
-                            <col style="width: 8%;">
-                            <col style="width: 14.5%;">
-                            <col style="width: 8%;">
-                            <col style="width: 14.5%;">
-                            <col style="width: 8%;">
-                            <col style="width: 11.5%;">
+                            <col style="width: 15%;">
+                            <col style="width: 16%;">
+                            <col style="width: 7%;">
+                            <col style="width: 16%;">
+                            <col style="width: 7%;">
+                            <col style="width: 16%;">
+                            <col style="width: 7%;">
+                            <col style="width: 12%;">
                         </colgroup>
                         <thead>
                             <!-- Top Grouped Header -->
@@ -454,8 +454,8 @@
                                     </td>
 
                                     <!-- Marketplace 1 + Jumlah Postingan -->
-                                    <td class="py-2.5 px-2 border-r border-slate-100 font-semibold text-slate-700 break-words leading-snug">
-                                        {{ $mp1Label }}
+                                    <td class="py-2.5 px-2 border-r border-slate-100 font-semibold text-slate-700 leading-snug">
+                                        {!! str_replace('/', '/<wbr>', e($mp1Label)) !!}
                                     </td>
                                     <td class="py-2.5 px-1 text-center border-r border-slate-100 bg-blue-50/25">
                                         <span class="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded-lg bg-blue-100/80 text-blue-800 font-extrabold text-[13px]">
@@ -464,8 +464,8 @@
                                     </td>
 
                                     <!-- Marketplace 2 + Jumlah Postingan -->
-                                    <td class="py-2.5 px-2 border-r border-slate-100 font-semibold text-slate-700 break-words leading-snug">
-                                        {{ $mp2Label }}
+                                    <td class="py-2.5 px-2 border-r border-slate-100 font-semibold text-slate-700 leading-snug">
+                                        {!! str_replace('/', '/<wbr>', e($mp2Label)) !!}
                                     </td>
                                     <td class="py-2.5 px-1 text-center border-r border-slate-100 bg-purple-50/25">
                                         <span class="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded-lg bg-purple-100/80 text-purple-800 font-extrabold text-[13px]">
@@ -474,8 +474,8 @@
                                     </td>
 
                                     <!-- Marketplace 3 + Jumlah Postingan -->
-                                    <td class="py-2.5 px-2 border-r border-slate-100 font-semibold text-slate-700 break-words leading-snug">
-                                        {{ $mp3Label }}
+                                    <td class="py-2.5 px-2 border-r border-slate-100 font-semibold text-slate-700 leading-snug">
+                                        {!! str_replace('/', '/<wbr>', e($mp3Label)) !!}
                                     </td>
                                     <td class="py-2.5 px-1 text-center border-r border-slate-100 bg-emerald-50/25">
                                         <span class="inline-flex items-center justify-center min-w-[36px] px-2 py-0.5 rounded-lg bg-emerald-100/80 text-emerald-800 font-extrabold text-[13px]">
@@ -685,48 +685,48 @@
                             </div>
                         </div>
 
-                        <!-- Tabel Marketplace 1..3 x Postingan 1..5 (Ukuran Tulisan Normal, Lebar Kolom Ramping Tanpa Geser Samping) -->
-                        <div>
-                            <table class="w-full lg:table-fixed text-left border-collapse">
+                        <!-- Tabel Marketplace 1..3 x Postingan 1..5 (Lebar Kolom Ramping Tanpa Geser Samping di Desktop) -->
+                        <div class="overflow-x-auto">
+                            <table class="w-full lg:table-fixed text-left border-collapse min-w-[1060px] lg:min-w-0">
                                 <colgroup class="hidden lg:table-column-group">
-                                    <col style="width: 11.5%;">
+                                    <col style="width: 13.5%;">
                                     @for($slot = 1; $slot <= 5; $slot++)
-                                        <col style="width: 6.5%;">
-                                        <col style="width: 3.3%;">
-                                        <col style="width: 4.3%;">
+                                        <col style="width: 5.9%;">
+                                        <col style="width: 3.4%;">
+                                        <col style="width: 4.4%;">
                                         <col style="width: 3.6%;">
                                     @endfor
                                 </colgroup>
 
                                 <thead>
-                                    <tr class="bg-slate-800 text-white text-xs font-extrabold uppercase tracking-wide border-t border-slate-700">
-                                        <th rowspan="2" class="py-3 px-2 border-r border-slate-700">
-                                            Nama Marketplace
+                                    <tr class="bg-slate-800 text-white text-[11px] xl:text-xs font-extrabold uppercase tracking-wide border-t border-slate-700">
+                                        <th rowspan="2" class="py-2.5 px-1.5 xl:px-2 border-r border-slate-700 leading-tight">
+                                            Nama<br>Marketplace
                                         </th>
                                         @for($slot = 1; $slot <= 5; $slot++)
-                                            <th colspan="4" class="py-2.5 px-1 text-center border-r last:border-r-0 border-b border-slate-700 {{ $postSlotColors[$slot]['head'] }}">
+                                            <th colspan="4" class="py-2 px-1 text-center border-r last:border-r-0 border-b border-slate-700 {{ $postSlotColors[$slot]['head'] }}">
                                                 Postingan {{ $slot }}
                                             </th>
                                         @endfor
                                     </tr>
-                                    <tr class="border-b border-slate-200 text-xs font-extrabold">
+                                    <tr class="border-b border-slate-200 text-[10px] xl:text-[11.5px] font-extrabold">
                                         @for($slot = 1; $slot <= 5; $slot++)
-                                            <th class="py-2 px-1 text-center border-r border-slate-200 {{ $postSlotColors[$slot]['sub'] }}">
+                                            <th class="py-2 px-0.5 text-center border-r border-slate-200 whitespace-nowrap {{ $postSlotColors[$slot]['sub'] }}">
                                                 Link FB
                                             </th>
-                                            <th class="py-2 px-0.5 text-center border-r border-slate-200 bg-slate-50 text-blue-700">Like</th>
-                                            <th class="py-2 px-0.5 text-center border-r border-slate-200 bg-slate-50 text-purple-700">Komen</th>
-                                            <th class="py-2 px-0.5 text-center border-r last:border-r-0 border-slate-300 bg-slate-50 text-emerald-700">Share</th>
+                                            <th class="py-2 px-0 text-center border-r border-slate-200 bg-slate-50 text-blue-700 whitespace-nowrap">Like</th>
+                                            <th class="py-2 px-0 text-center border-r border-slate-200 bg-slate-50 text-purple-700 whitespace-nowrap">Komen</th>
+                                            <th class="py-2 px-0 text-center border-r last:border-r-0 border-slate-300 bg-slate-50 text-emerald-700 whitespace-nowrap">Share</th>
                                         @endfor
                                     </tr>
                                 </thead>
 
-                                <tbody class="divide-y divide-slate-200/80 text-[13px]">
+                                <tbody class="divide-y divide-slate-200/80 text-[12.5px] xl:text-[13px]">
                                     @foreach($marketplaces as $mpSlot => $mpName)
                                         <tr class="hover:bg-slate-50/90 transition-colors">
                                             <!-- Nama Marketplace -->
-                                            <td class="py-2.5 px-2 border-r border-slate-200 font-extrabold text-slate-900 break-words leading-snug">
-                                                {{ $mpName }}
+                                            <td class="py-2.5 px-1.5 xl:px-2 border-r border-slate-200 font-extrabold text-slate-900 leading-snug">
+                                                {!! str_replace('/', '/<wbr>', e($mpName)) !!}
                                             </td>
 
                                             <!-- Postingan 1 s/d Postingan 5 untuk Marketplace Ini -->
@@ -740,20 +740,20 @@
                                                 @endphp
 
                                                 <!-- Link to Facebook: Aktif hanya jika ada konten/postingan, tanpa menu isi link & tanpa tombol edit -->
-                                                <td class="py-2 px-1 text-center border-r border-slate-100">
+                                                <td class="py-2 px-0.5 xl:px-1 text-center border-r border-slate-100">
                                                     @if($hasPostUrl)
                                                         <a href="{{ $postItem->post_url }}"
                                                            target="_blank"
                                                            rel="noopener noreferrer"
                                                            title="{{ $postItem->title }}"
-                                                           class="w-full inline-flex items-center justify-center px-1 py-1.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white font-bold text-xs leading-tight text-center shadow-2xs transition">
+                                                           class="w-full inline-flex items-center justify-center px-0.5 py-1.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white font-bold text-[10.5px] xl:text-xs leading-tight text-center shadow-2xs transition">
                                                             Link to Facebook
                                                         </a>
                                                     @else
                                                         <button type="button"
                                                                 disabled
                                                                 aria-disabled="true"
-                                                                class="w-full inline-flex items-center justify-center px-1 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200/90 font-semibold text-xs leading-tight text-center cursor-not-allowed select-none opacity-80">
+                                                                class="w-full inline-flex items-center justify-center px-0.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200/90 font-semibold text-[10.5px] xl:text-xs leading-tight text-center cursor-not-allowed select-none opacity-80">
                                                             Link to Facebook
                                                         </button>
                                                     @endif
@@ -1069,7 +1069,7 @@
                     <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
                         <div>
                             <h3 class="text-sm font-bold text-slate-800">Reset Seluruh Data Postingan ke 0</h3>
-                            <p class="text-xs text-slate-500">Mengembalikan jumlah postingan Marketplace 1, 2, dan 3 pada 10 GraPARI kembali ke 0.</p>
+                            <p class="text-xs text-slate-500">Mengembalikan jumlah postingan Marketplace 1, 2, dan 3 pada 9 GraPARI kembali ke 0.</p>
                         </div>
                         <form action="{{ route('demo.reset') }}" method="POST">
                             @csrf

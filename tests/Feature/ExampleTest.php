@@ -99,9 +99,10 @@ class ExampleTest extends TestCase
         $response->assertSee('GraPARI Airmadidi');
         $response->assertSee('GraPARI Tahuna');
         $response->assertSee('GraPARI Tobelo');
-        $response->assertSee('GraPARI Obi');
+        $response->assertDontSee('GraPARI Obi');
         $response->assertSee('GraPARI Weda');
         $response->assertSee('GraPARI Labuha');
+        $response->assertSee('Semua GraPARI (9)');
         $response->assertSee('JUAL BELI SEMUA BARANG TOBELO');
         $response->assertSee('BERITA BITUNG JUAL BELI');
         $response->assertSee('Jual Beli Sanger Tahuna dan Sekitarnya');
@@ -109,6 +110,12 @@ class ExampleTest extends TestCase
         $response->assertSee('Forum Jual Beli Airmadidi');
         $response->assertSee('JUAL BELI RUMAH/TANAH MANADO - TOMOHON DAN SEKITARNYA');
         $response->assertSee('JUAL BELI AREA TERNATE MALUKU UTARA DAN SEKITARNYA');
+        $response->assertSee('jual beli weda - lelilef');
+        $response->assertSee('jual beli weda lelilef sekitarnya');
+        $response->assertSee('JUAL BELI AREA WEDA - LELILEF ( HALTENG)');
+        $response->assertSee('Jual Beli Barang Bacan Labuha');
+        $response->assertSee('Jual Beli Area Bacan');
+        $response->assertSee('Jual Beli Area Labuha (BACAN)');
     }
 
     public function test_it_can_update_marketplace_names_and_post_counts_and_accumulate_totals(): void
