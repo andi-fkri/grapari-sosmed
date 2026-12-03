@@ -102,6 +102,13 @@ class ExampleTest extends TestCase
         $response->assertSee('GraPARI Obi');
         $response->assertSee('GraPARI Weda');
         $response->assertSee('GraPARI Labuha');
+        $response->assertSee('JUAL BELI SEMUA BARANG TOBELO');
+        $response->assertSee('BERITA BITUNG JUAL BELI');
+        $response->assertSee('Jual Beli Sanger Tahuna dan Sekitarnya');
+        $response->assertSee('Sulut Viral');
+        $response->assertSee('Forum Jual Beli Airmadidi');
+        $response->assertSee('JUAL BELI RUMAH/TANAH MANADO - TOMOHON DAN SEKITARNYA');
+        $response->assertSee('JUAL BELI AREA TERNATE MALUKU UTARA DAN SEKITARNYA');
     }
 
     public function test_it_can_update_marketplace_names_and_post_counts_and_accumulate_totals(): void

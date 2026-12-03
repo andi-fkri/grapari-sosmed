@@ -82,13 +82,57 @@ class DatabaseSeeder extends Seeder
             ],
         ];
 
+        $customMarketplaces = [
+            'Tobelo' => [
+                'JUAL BELI SEMUA BARANG TOBELO',
+                'Jual Beli Tobelo',
+                'JUAL BELI DI TOBELO',
+            ],
+            'Bitung' => [
+                'BERITA BITUNG',
+                'BERITA BITUNG JUAL BELI',
+                'Berita & Jual Beli Bitung',
+            ],
+            'Tahuna' => [
+                'Jual Beli Sanger Tahuna dan Sekitarnya',
+                'info Jual Beli di Kota Tahuna dan Sangihe',
+                'Jual Beli Tahuna',
+            ],
+            'Manado' => [
+                'Sulut Viral',
+                'Jual Beli Online Manado dan Sekitarnya',
+                'Jual Beli Manado',
+            ],
+            'Airmadidi' => [
+                'JUAL BELI PASAR AIRMADIDI "ONLINE"',
+                'Forum Jual Beli Airmadidi',
+                'JUAL BELI AIRMADIDI',
+            ],
+            'Tomohon' => [
+                'JUAL BELI RUMAH/TANAH MANADO - TOMOHON DAN SEKITARNYA',
+                'JUAL BELI Kota TOMOHON',
+                'JUAL BELI TOMOHON',
+            ],
+            'Ternate' => [
+                'JUAL BELI TERNATE',
+                'JUAL BELI AREA TERNATE MALUKU UTARA DAN SEKITARNYA',
+                'Jual Beli Online Wilayah Ternate',
+            ],
+        ];
+
         foreach ($graparisData as $g) {
+            $mpNames = $customMarketplaces[$g['short_name']] ?? [
+                'FB MP '.$g['short_name'].' 1',
+                'FB MP '.$g['short_name'].' 2',
+                'FB MP '.$g['short_name'].' 3',
+            ];
+
             Grapari::create(array_merge($g, [
-                'marketplace_1_name' => 'FB MP '.$g['short_name'].' 1',
+                'marketplace_1_name' => $mpNames[0],
                 'marketplace_1_posts' => 0,
-                'marketplace_2_name' => 'FB MP '.$g['short_name'].' 2',
+                'marketplace_2_name' => $mpNames[1],
                 'marketplace_2_posts' => 0,
-                'marketplace_3_name' => 'FB MP '.$g['short_name'].' 3',
+                'marketplace_3_name' => $mpNames[2],
                 'marketplace_3_posts' => 0,
                 'total_contents' => 0,
                 'likes' => 0,
