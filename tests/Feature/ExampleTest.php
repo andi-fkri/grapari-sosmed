@@ -76,8 +76,14 @@ class ExampleTest extends TestCase
         $response->assertSee('Marketplace 1');
         $response->assertSee('Marketplace 2');
         $response->assertSee('Marketplace 3');
-        $response->assertSee('Akumulasi Total Jumlah Postingan dari Semua Marketplace');
-        $response->assertSee('Rincian Pecahan Marketplace &amp; Postingan per GraPARI', false);
+        $response->assertSee('Total Postingan');
+        $response->assertSee('Postingan Marketplace per GraPARI');
+        $response->assertDontSee('Daftar akun Marketplace 1, Marketplace 2, dan Marketplace 3');
+        $response->assertDontSee('Akumulasi Total Jumlah Postingan dari Semua Marketplace');
+        $response->assertDontSee('5 Slot Postingan per Marketplace');
+        $response->assertDontSee('👍');
+        $response->assertDontSee('💬');
+        $response->assertDontSee('🔁');
         $response->assertSee('Nama Marketplace');
         $response->assertSee('Link to Facebook');
         $response->assertSee('Postingan 1');
@@ -262,9 +268,11 @@ class ExampleTest extends TestCase
             ->get(route('dashboard', ['grapari' => $manado->id]));
         $detailDashboard->assertOk();
         $detailDashboard->assertSee('Kembali ke Dashboard');
-        $detailDashboard->assertSee('Grafik Line Konten — Marketplace 1');
-        $detailDashboard->assertSee('Grafik Line Konten — Marketplace 2');
-        $detailDashboard->assertSee('Grafik Line Konten — Marketplace 3');
+        $detailDashboard->assertSee('Grafik Konten — Marketplace 1');
+        $detailDashboard->assertSee('Grafik Konten — Marketplace 2');
+        $detailDashboard->assertSee('Grafik Konten — Marketplace 3');
+        $detailDashboard->assertDontSee('Grafik Line Konten');
+        $detailDashboard->assertSee("borderColor: '#E11D2B'", false);
         $detailDashboard->assertDontSee('Daftar Konten');
     }
 }

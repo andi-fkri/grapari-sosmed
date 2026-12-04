@@ -385,9 +385,6 @@
                         <h2 class="text-base sm:text-lg font-extrabold text-slate-900">
                             Tabel Monitoring Marketplace per GraPARI
                         </h2>
-                        <p class="text-xs text-slate-500 mt-0.5">
-                            Daftar akun Marketplace 1, Marketplace 2, dan Marketplace 3 beserta jumlah postingan dan total akumulasinya.
-                        </p>
                     </div>
                     <div class="no-print flex items-center gap-2">
                         <input type="text" id="searchGrapariInput" onkeyup="filterGrapariRows()"
@@ -528,7 +525,7 @@
                             <!-- Grand Total Accumulation Banner Row -->
                             <tr class="bg-gradient-to-r from-slate-900 via-slate-800 to-[#991B1B] text-white">
                                 <td colspan="8" class="py-3.5 px-4 text-right text-xs sm:text-sm font-extrabold uppercase tracking-wider border-r border-white/15">
-                                    Akumulasi Total Jumlah Postingan dari Semua Marketplace ({{ $displayGraparis->count() }} GraPARI)
+                                    Total Postingan
                                 </td>
                                 <td id="footer-banner-grand-total" class="py-3.5 px-2 text-center text-lg sm:text-xl font-black text-amber-300">
                                     {{ number_format($grandTotalPosts, 0, ',', '.') }}
@@ -544,11 +541,8 @@
                 <div class="card-glass rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 class="text-base sm:text-lg font-extrabold text-slate-900">
-                            Rincian Pecahan Marketplace &amp; Postingan per GraPARI
+                            Postingan Marketplace per GraPARI
                         </h2>
-                        <p class="text-xs text-slate-500 mt-0.5">
-                            Setiap GraPARI menampilkan tabel nama Marketplace (1 s/d 3) beserta Postingan 1 sampai Postingan 5 dengan Link to Facebook, Like, Komen, dan Share.
-                        </p>
                     </div>
 
                     @if($displayGraparis->count() > 1)
@@ -658,21 +652,18 @@
                                     <h3 class="text-sm sm:text-base font-extrabold tracking-tight text-white">
                                         {{ $g->name }}
                                     </h3>
-                                    <p class="text-[11px] text-slate-300">
-                                        3 Marketplace &bull; 5 Slot Postingan per Marketplace
-                                    </p>
                                 </div>
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
                                 <span class="px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-200">
-                                    👍 Like: <strong class="text-white">{{ number_format($branchLikesSum, 0, ',', '.') }}</strong>
+                                    Like: <strong class="text-white">{{ number_format($branchLikesSum, 0, ',', '.') }}</strong>
                                 </span>
                                 <span class="px-2.5 py-1 rounded-lg bg-purple-500/20 text-purple-200">
-                                    💬 Komen: <strong class="text-white">{{ number_format($branchCommentsSum, 0, ',', '.') }}</strong>
+                                    Komen: <strong class="text-white">{{ number_format($branchCommentsSum, 0, ',', '.') }}</strong>
                                 </span>
                                 <span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200">
-                                    🔁 Share: <strong class="text-white">{{ number_format($branchSharesSum, 0, ',', '.') }}</strong>
+                                    Share: <strong class="text-white">{{ number_format($branchSharesSum, 0, ',', '.') }}</strong>
                                 </span>
                                 <a href="{{ route('dashboard', ['grapari' => $g->id]) }}"
                                    onclick="event.preventDefault(); openGrapariDetail({{ $g->id }});"
@@ -868,9 +859,9 @@
                             {{ number_format($detailInitial->likes ?? 0, 0, ',', '.') }}
                         </span>
                     </div>
-                    <div class="p-3 rounded-xl bg-orange-50/70 border border-orange-100 text-center">
+                    <div class="p-3 rounded-xl bg-red-50/70 border border-red-100 text-center">
                         <span class="text-xs font-semibold text-slate-500 block">Total Komentar</span>
-                        <span id="detail-kpi-comments" class="text-lg sm:text-xl font-extrabold text-orange-600 mt-0.5 block">
+                        <span id="detail-kpi-comments" class="text-lg sm:text-xl font-extrabold text-[#E11D2B] mt-0.5 block">
                             {{ number_format($detailInitial->comments ?? 0, 0, ',', '.') }}
                         </span>
                     </div>
@@ -880,9 +871,9 @@
                             {{ number_format($detailInitial->direct_chats ?? 0, 0, ',', '.') }}
                         </span>
                     </div>
-                    <div class="p-3 rounded-xl bg-red-50/70 border border-red-100 text-center col-span-2 sm:col-span-1">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center col-span-2 sm:col-span-1">
                         <span class="text-xs font-semibold text-slate-500 block">Engagement Rate</span>
-                        <span id="detail-kpi-rate" class="text-lg sm:text-xl font-extrabold text-[#E11D2B] mt-0.5 block">
+                        <span id="detail-kpi-rate" class="text-lg sm:text-xl font-extrabold text-slate-800 mt-0.5 block">
                             {{ number_format($detailInitial->engagement_rate ?? 0, 1) }}%
                         </span>
                     </div>
@@ -926,7 +917,7 @@
                 </div>
             </div>
 
-            <!-- 3 Grafik Line Konten Berdasarkan Like, Komen, dan Share per Marketplace (MP 1, MP 2, MP 3) -->
+            <!-- 3 Grafik Konten Berdasarkan Like, Komen, dan Share per Marketplace (MP 1, MP 2, MP 3) -->
             <div class="space-y-4">
                 @foreach([
                     1 => ['badge' => 'bg-blue-50 text-blue-700 border-blue-200', 'accent' => 'text-blue-700', 'name' => $detailInitial ? ($detailInitial->marketplace_1_name ?: ('FB MP ' . $detailInitial->short_name . ' 1')) : 'Marketplace 1'],
@@ -941,7 +932,7 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18 9 11.25l4.306 4.306a11.95 11.95 0 0 1 5.814-5.518l2.74-1.22m0 0-5.94-2.281m5.94 2.28-2.28 5.941" />
                                     </svg>
                                     <h3 class="text-sm sm:text-base font-extrabold text-slate-900">
-                                        Grafik Line Konten — Marketplace {{ $mpNum }}
+                                        Grafik Konten — Marketplace {{ $mpNum }}
                                     </h3>
                                     <span class="px-2 py-0.5 rounded-md border text-[11px] font-extrabold shrink-0 {{ $mpMeta['badge'] }}">
                                         MP {{ $mpNum }}
@@ -957,8 +948,8 @@
                                     <span class="w-2.5 h-2.5 rounded-full bg-[#2563EB] inline-block"></span>
                                     Like: <strong id="chart-mp{{ $mpNum }}-likes">0</strong>
                                 </span>
-                                <span class="inline-flex items-center gap-1.5 text-purple-700">
-                                    <span class="w-2.5 h-2.5 rounded-full bg-[#8B5CF6] inline-block"></span>
+                                <span class="inline-flex items-center gap-1.5 text-[#E11D2B]">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-[#E11D2B] inline-block"></span>
                                     Komen: <strong id="chart-mp{{ $mpNum }}-comments">0</strong>
                                 </span>
                                 <span class="inline-flex items-center gap-1.5 text-emerald-700">
@@ -1158,17 +1149,17 @@
 
                 <div class="grid grid-cols-3 gap-3">
                     <div class="p-2.5 rounded-xl bg-blue-50/60 border border-blue-100">
-                        <label class="block text-[11px] font-bold text-blue-700 mb-1">👍 Jumlah Like</label>
+                        <label class="block text-[11px] font-bold text-blue-700 mb-1">Jumlah Like</label>
                         <input type="number" id="inputLikes" name="likes" min="0" value="0" readonly tabindex="-1"
                             class="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 bg-slate-100 text-sm font-extrabold text-slate-700 cursor-not-allowed pointer-events-none select-none">
                     </div>
                     <div class="p-2.5 rounded-xl bg-purple-50/60 border border-purple-100">
-                        <label class="block text-[11px] font-bold text-purple-700 mb-1">💬 Jumlah Komen</label>
+                        <label class="block text-[11px] font-bold text-purple-700 mb-1">Jumlah Komen</label>
                         <input type="number" id="inputComments" name="comments" min="0" value="0" readonly tabindex="-1"
                             class="w-full px-2.5 py-1.5 rounded-lg border border-purple-200 bg-slate-100 text-sm font-extrabold text-slate-700 cursor-not-allowed pointer-events-none select-none">
                     </div>
                     <div class="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-100">
-                        <label class="block text-[11px] font-bold text-emerald-700 mb-1">🔁 Jumlah Share</label>
+                        <label class="block text-[11px] font-bold text-emerald-700 mb-1">Jumlah Share</label>
                         <input type="number" id="inputShares" name="shares" min="0" value="0" readonly tabindex="-1"
                             class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-slate-100 text-sm font-extrabold text-slate-700 cursor-not-allowed pointer-events-none select-none">
                     </div>
@@ -1231,13 +1222,13 @@
                         {
                             label: 'Komentar',
                             data: [...baseZeros],
-                            borderColor: '#8B5CF6',
+                            borderColor: '#E11D2B',
                             backgroundColor: 'transparent',
                             borderWidth: 2.2,
                             tension: 0.38,
                             fill: false,
                             pointBackgroundColor: '#FFFFFF',
-                            pointBorderColor: '#8B5CF6',
+                            pointBorderColor: '#E11D2B',
                             pointBorderWidth: 2,
                             pointRadius: 3.5,
                             pointHoverRadius: 5.5
