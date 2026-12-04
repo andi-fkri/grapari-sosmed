@@ -317,6 +317,43 @@
             </div>
         @endif
 
+        <!-- PERIODE BULAN BAR -->
+        <div class="no-print mb-4 card-glass rounded-2xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="flex flex-wrap items-center gap-2.5">
+                @if($isCurrentMonth)
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs font-bold">
+                        <span class="relative flex h-2 w-2">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                        <span>{{ $selectedMonthLabel }}</span>
+                    </span>
+                @else
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>
+                        <span>Arsip Bulan: {{ $selectedMonthLabel }}</span>
+                    </span>
+                    <button type="button" onclick="changeDashboardMonth('{{ $currentMonth }}')"
+                        class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition cursor-pointer">
+                        Bulan Ini
+                    </button>
+                @endif
+                <span id="realtimeClockBadge" class="text-[11.5px] font-semibold text-slate-500"></span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <label for="monthFilterSelect" class="text-xs font-bold text-slate-600 whitespace-nowrap">Periode Bulan:</label>
+                <select id="monthFilterSelect" onchange="changeDashboardMonth(this.value)"
+                    class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#E11D2B] cursor-pointer">
+                    @foreach($availableMonths as $mOption)
+                        <option value="{{ $mOption['key'] }}" {{ $mOption['key'] === $selectedMonth ? 'selected' : '' }}>
+                            {{ $mOption['label'] }}{{ $mOption['post_count'] > 0 ? ' • ' . $mOption['post_count'] . ' Post' : '' }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+
         <!-- ==================== TAB 1: MAIN MARKETPLACE TABLE DASHBOARD ==================== -->
         <main id="tab-dashboard" class="{{ !empty($initialSelectedGrapari) ? 'hidden' : ($activeTab === 'dashboard' ? 'block' : 'hidden') }} space-y-5">
 
@@ -665,7 +702,7 @@
                                 <span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200">
                                     Share: <strong class="text-white">{{ number_format($branchSharesSum, 0, ',', '.') }}</strong>
                                 </span>
-                                <a href="{{ route('dashboard', ['grapari' => $g->id]) }}"
+                                <a href="{{ route('dashboard', array_filter(['grapari' => $g->id, 'month' => !$isCurrentMonth ? $selectedMonth : null])) }}"
                                    onclick="event.preventDefault(); openGrapariDetail({{ $g->id }});"
                                    class="no-print inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#E11D2B] hover:bg-[#c81623] text-white text-xs font-extrabold shadow-xs transition cursor-pointer">
                                     <span>Lihat Detail</span>
@@ -976,7 +1013,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100">
                     <div>
                         <h2 class="text-lg font-extrabold text-slate-900">Laporan Rekapitulasi Marketplace GraPARI</h2>
-                        <p class="text-sm text-slate-500">Rekapitulasi postingan Marketplace 1, 2, dan 3 — Cluster Northern Manado</p>
+                        <p class="text-sm text-slate-500">Rekapitulasi postingan Marketplace 1, 2, dan 3 — Cluster Northern Manado • Periode {{ $selectedMonthLabel }}</p>
                     </div>
                     <div class="no-print flex items-center gap-2.5">
                         <button type="button" onclick="exportTableToCSV()"
@@ -1081,8 +1118,7 @@
     <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
-                <h3 class="text-base font-extrabold text-slate-900">Tambah Konten Postingan Marketplace</h3>
-                <p class="text-xs text-slate-500 mt-0.5">Pilih Nama GraPARI, Marketplace, dan tempel Link Postingan Facebook. Tanggal, Like, Komen &amp; Share dibaca langsung dari Facebook.</p>
+                <h3 class="text-base font-extrabold text-slate-900">Tambah Konten</h3>
             </div>
             <button type="button" onclick="document.getElementById('modalAddContent').classList.add('hidden')" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer">&times;</button>
         </div>
@@ -1123,7 +1159,6 @@
                     <label for="inputPostUrl" class="block text-xs font-bold text-slate-800">
                         3. Link Postingan Facebook
                     </label>
-                    <span class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">Otomatis dari Facebook</span>
                 </div>
 
                 <div class="flex flex-col sm:flex-row gap-2">
@@ -1134,7 +1169,7 @@
                         class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm focus:outline-none focus:border-red-500">
                     <button type="button" onclick="fetchAddModalFbMetrics()"
                         class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 transition cursor-pointer">
-                        🔍 Baca Link
+                        Baca Link
                     </button>
                 </div>
 
@@ -1144,7 +1179,6 @@
             <div class="space-y-1.5">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-bold text-slate-700">4. Data Interaksi Langsung dari Facebook</span>
-                    <span class="text-[11px] font-semibold text-slate-500">🔒 Tidak dapat diedit manual</span>
                 </div>
 
                 <div class="grid grid-cols-3 gap-3">
@@ -1179,8 +1213,64 @@
     const grapariList = @json($graparis->values());
     const contentList = @json($jsContents);
     const dailyMetrics = @json($dailyMetrics->values());
+    const selectedMonthKey = @json($selectedMonth);
+    const currentMonthKey = @json($currentMonth);
+    let activeMainTab = @json($activeTab ?? 'dashboard');
     let currentSelectedGrapariId = {{ $initialSelectedGrapari ? (int) $initialSelectedGrapari->id : ($displayGraparis->first()->id ?? 1) }};
+    let isDetailViewActive = {{ !empty($initialSelectedGrapari) ? 'true' : 'false' }};
     const grapariMarketplaceCharts = { 1: null, 2: null, 3: null };
+
+    function buildDashboardUrl(params = {}) {
+        const url = new URL('{{ route('dashboard') }}', window.location.origin);
+        const monthVal = params.month !== undefined ? params.month : selectedMonthKey;
+        if (monthVal && monthVal !== currentMonthKey) {
+            url.searchParams.set('month', monthVal);
+        }
+        if (params.grapari) {
+            url.searchParams.set('grapari', params.grapari);
+        } else if (params.tab && params.tab !== 'dashboard') {
+            url.searchParams.set('tab', params.tab);
+        }
+        return url.toString();
+    }
+
+    function changeDashboardMonth(monthKey) {
+        if (!monthKey) return;
+        const params = { month: monthKey };
+        if (isDetailViewActive && currentSelectedGrapariId) {
+            params.grapari = currentSelectedGrapariId;
+        } else if (activeMainTab && activeMainTab !== 'dashboard') {
+            params.tab = activeMainTab;
+        }
+        window.location.href = buildDashboardUrl(params);
+    }
+
+    (function startRealtimeMonthClock() {
+        const clockEl = document.getElementById('realtimeClockBadge');
+        function updateClock() {
+            const now = new Date();
+            const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            if (clockEl) {
+                const formatted = now.toLocaleDateString('id-ID', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                }) + ' • ' + now.toLocaleTimeString('id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                }) + ' WITA';
+                clockEl.textContent = formatted;
+            }
+
+            // Otomatis mengikuti bulan berjalan secara real-time saat pergantian bulan kalender
+            if (selectedMonthKey === currentMonthKey && monthStr !== currentMonthKey) {
+                window.location.href = '{{ route('dashboard') }}';
+            }
+        }
+        updateClock();
+        setInterval(updateClock, 1000);
+    })();
 
     function formatIDNumber(num) {
         return Number(num || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -1392,6 +1482,7 @@
         if (!grapari) return;
 
         currentSelectedGrapariId = Number(grapari.id);
+        isDetailViewActive = true;
 
         document.getElementById('detail-grapari-title').textContent = grapari.name;
         document.getElementById('detail-grapari-rank-badge').textContent = `Rank #${grapari.rank}`;
@@ -1433,12 +1524,13 @@
         });
 
         if (window.history && window.history.replaceState) {
-            window.history.replaceState({}, '', `{{ route('dashboard') }}?grapari=${grapari.id}`);
+            window.history.replaceState({}, '', buildDashboardUrl({ grapari: grapari.id }));
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function closeGrapariDetail() {
+        isDetailViewActive = false;
         const detailSection = document.getElementById('tab-grapari-detail');
         detailSection.classList.add('hidden');
         detailSection.classList.remove('block');
@@ -1448,7 +1540,7 @@
         dashSection.classList.add('block');
 
         if (window.history && window.history.replaceState) {
-            window.history.replaceState({}, '', `{{ route('dashboard') }}`);
+            window.history.replaceState({}, '', buildDashboardUrl({}));
         }
     }
 
@@ -1469,13 +1561,15 @@
 
     // Sidebar Tab Navigation
     function switchTab(tabName) {
+        activeMainTab = tabName;
+        isDetailViewActive = false;
         const detailSection = document.getElementById('tab-grapari-detail');
         if (detailSection) {
             detailSection.classList.add('hidden');
             detailSection.classList.remove('block');
         }
-        if (tabName === 'dashboard' && window.history && window.history.replaceState) {
-            window.history.replaceState({}, '', `{{ route('dashboard') }}`);
+        if (window.history && window.history.replaceState) {
+            window.history.replaceState({}, '', buildDashboardUrl({ tab: tabName }));
         }
 
         const tabs = ['dashboard', 'laporan', 'pengaturan'];
@@ -1644,7 +1738,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'Rekap_Postingan_Marketplace_GraPARI_Cluster_Northern_Manado.csv';
+        a.download = `Rekap_Postingan_Marketplace_GraPARI_Cluster_Northern_Manado_${selectedMonthKey}.csv`;
         a.click();
     }
 </script>

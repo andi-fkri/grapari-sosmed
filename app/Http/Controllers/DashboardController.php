@@ -20,18 +20,21 @@ class DashboardController extends Controller
     {
         $this->recalculateAllGrapariAndTrendMetrics();
 
-        $graparis = Grapari::orderBy('rank')->get();
-        $contents = SocialContent::with('grapari')
-            ->orderByDesc('is_featured')
-            ->orderByDesc('published_at')
-            ->get();
-        $featuredContent = $contents->firstWhere('is_featured', true) ?? $contents->first();
-        $dailyMetrics = DailyMetric::orderBy('metric_date')->get();
+        $selectedMonthStart = $this->resolveSelectedMonth($request->query('month'));
+        $monthlyData = $this->buildMonthlyDashboardData($selectedMonthStart);
 
-        $summary = $this->buildSummaryMetrics($graparis);
+        $graparis = $monthlyData['graparis'];
+        $contents = $monthlyData['contents'];
+        $featuredContent = $monthlyData['featuredContent'];
+        $dailyMetrics = $monthlyData['dailyMetrics'];
+        $summary = $monthlyData['summary'];
+        $topGrapari = $monthlyData['topGrapari'];
+        $selectedMonth = $monthlyData['selectedMonth'];
+        $currentMonth = $monthlyData['currentMonth'];
+        $selectedMonthLabel = $monthlyData['selectedMonthLabel'];
+        $isCurrentMonth = $monthlyData['isCurrentMonth'];
+        $availableMonths = $monthlyData['availableMonths'];
 
-        $topGrapari = $graparis->sortByDesc(fn (Grapari $g) => $g->total_contents)->first()
-            ?? $graparis->first();
         $activeTab = $request->query('tab', 'dashboard');
 
         $isBranchUser = $request->session()->get('grapari_role') === 'branch'
@@ -50,7 +53,12 @@ class DashboardController extends Controller
             'activeTab',
             'selectedGrapariId',
             'isBranchUser',
-            'branchGrapari'
+            'branchGrapari',
+            'selectedMonth',
+            'currentMonth',
+            'selectedMonthLabel',
+            'isCurrentMonth',
+            'availableMonths'
         ));
     }
 
@@ -168,14 +176,28 @@ class DashboardController extends Controller
 
         $mpSlot = (int) ($validated['marketplace_slot'] ?? 1);
 
-        $existing = SocialContent::where('grapari_id', $grapari->id)
-            ->where('marketplace_slot', $mpSlot)
-            ->where('post_slot', $slot)
-            ->first();
-
         $extracted = ! empty($validated['post_url'])
             ? $extractor->extractFromUrl($validated['post_url'], $validated['fb_cookie'] ?? null)
             : null;
+
+        $selectedMonthFallback = $request->filled('selected_month')
+            ? $this->resolveSelectedMonth((string) $request->input('selected_month'))
+            : null;
+
+        $targetPublishedAt = ! empty($extracted['published_at'])
+            ? Carbon::parse($extracted['published_at'], config('app.timezone'))
+            : ($selectedMonthFallback && $selectedMonthFallback->format('Y-m') !== Carbon::now()->format('Y-m')
+                ? $selectedMonthFallback->copy()->startOfMonth()->setTime(now()->hour, now()->minute)
+                : now());
+
+        $targetMonthStart = $targetPublishedAt->copy()->startOfMonth();
+        $targetMonthEnd = $targetPublishedAt->copy()->endOfMonth();
+
+        $existing = SocialContent::where('grapari_id', $grapari->id)
+            ->where('marketplace_slot', $mpSlot)
+            ->where('post_slot', $slot)
+            ->whereBetween('published_at', [$targetMonthStart, $targetMonthEnd])
+            ->first();
 
         $title = ! empty($validated['title'])
             ? $validated['title']
@@ -194,37 +216,39 @@ class DashboardController extends Controller
             : ($extracted['shares'] ?? 0);
 
         $publishedAt = ! empty($extracted['published_at'])
-            ? Carbon::parse($extracted['published_at'], config('app.timezone'))
-            : ($existing->published_at ?? now());
+            ? $targetPublishedAt
+            : ($existing->published_at ?? $targetPublishedAt);
 
-        SocialContent::updateOrCreate(
-            [
-                'grapari_id' => $grapari->id,
-                'marketplace_slot' => $mpSlot,
-                'post_slot' => $slot,
-            ],
-            [
-                'post_url' => $validated['post_url'] ?? null,
-                'title' => $title,
-                'campaign_tag' => $extracted['campaign_tag'] ?? ($existing->campaign_tag ?? 'Paket JITU'),
-                'banner_subtitle' => $extracted['banner_subtitle'] ?? ($existing->banner_subtitle ?? 'Internet Lebih Cepat Harga Lebih Hemat!'),
-                'platform' => "Marketplace {$mpSlot}",
-                'likes' => $likes,
-                'comments' => $comments,
-                'direct_chats' => $shares,
-                'status' => 'Published',
-                'published_at' => $publishedAt,
-            ]
-        );
+        $payload = [
+            'grapari_id' => $grapari->id,
+            'marketplace_slot' => $mpSlot,
+            'post_slot' => $slot,
+            'post_url' => $validated['post_url'] ?? null,
+            'title' => $title,
+            'campaign_tag' => $extracted['campaign_tag'] ?? ($existing->campaign_tag ?? 'Paket JITU'),
+            'banner_subtitle' => $extracted['banner_subtitle'] ?? ($existing->banner_subtitle ?? 'Internet Lebih Cepat Harga Lebih Hemat!'),
+            'platform' => "Marketplace {$mpSlot}",
+            'likes' => $likes,
+            'comments' => $comments,
+            'direct_chats' => $shares,
+            'status' => 'Published',
+            'published_at' => $publishedAt,
+        ];
 
-        if (! $existing) {
+        if ($existing) {
+            $existing->update($payload);
+        } else {
+            SocialContent::create($payload);
             $slotCol = "marketplace_{$mpSlot}_posts";
             $grapari->increment($slotCol);
         }
 
         $this->recalculateAllGrapariAndTrendMetrics();
 
-        return redirect()->to(route('dashboard')."#grapari-posts-{$grapari->id}")
+        $postMonthKey = $publishedAt->format('Y-m');
+        $redirectParams = $postMonthKey !== Carbon::now()->format('Y-m') ? ['month' => $postMonthKey] : [];
+
+        return redirect()->to(route('dashboard', $redirectParams)."#grapari-posts-{$grapari->id}")
             ->with('success', "Postingan {$slot} pada {$grapari->name} berhasil disimpan!");
     }
 
@@ -316,32 +340,39 @@ class DashboardController extends Controller
 
         $requestedPostSlot = ! empty($validated['post_slot']) ? (int) $validated['post_slot'] : null;
 
+        $targetPublishedAt = $extractedPublishedAt ?? now();
+        $targetMonthStart = $targetPublishedAt->copy()->startOfMonth();
+        $targetMonthEnd = $targetPublishedAt->copy()->endOfMonth();
+
         if ($requestedPostSlot) {
             $existingSlotContent = SocialContent::where('grapari_id', $targetGrapariId)
                 ->where('marketplace_slot', $slot)
                 ->where('post_slot', $requestedPostSlot)
+                ->whereBetween('published_at', [$targetMonthStart, $targetMonthEnd])
                 ->first();
 
-            SocialContent::updateOrCreate(
-                [
-                    'grapari_id' => $targetGrapariId,
-                    'marketplace_slot' => $slot,
-                    'post_slot' => $requestedPostSlot,
-                ],
-                [
-                    'post_url' => $validated['post_url'] ?? null,
-                    'title' => $title,
-                    'campaign_tag' => $campaignTag,
-                    'banner_subtitle' => $bannerSubtitle,
-                    'platform' => "Marketplace {$slot}",
-                    'likes' => $likes,
-                    'comments' => $comments,
-                    'direct_chats' => $shares,
-                    'status' => 'Published',
-                    'is_featured' => ! empty($validated['set_featured']),
-                    'published_at' => $extractedPublishedAt ?? ($existingSlotContent->published_at ?? now()),
-                ]
-            );
+            $slotPayload = [
+                'grapari_id' => $targetGrapariId,
+                'marketplace_slot' => $slot,
+                'post_slot' => $requestedPostSlot,
+                'post_url' => $validated['post_url'] ?? null,
+                'title' => $title,
+                'campaign_tag' => $campaignTag,
+                'banner_subtitle' => $bannerSubtitle,
+                'platform' => "Marketplace {$slot}",
+                'likes' => $likes,
+                'comments' => $comments,
+                'direct_chats' => $shares,
+                'status' => 'Published',
+                'is_featured' => ! empty($validated['set_featured']),
+                'published_at' => $extractedPublishedAt ?? ($existingSlotContent->published_at ?? $targetPublishedAt),
+            ];
+
+            if ($existingSlotContent) {
+                $existingSlotContent->update($slotPayload);
+            } else {
+                SocialContent::create($slotPayload);
+            }
 
             $targetGrapari = Grapari::find($targetGrapariId);
             if ($targetGrapari && ! $existingSlotContent) {
@@ -349,10 +380,11 @@ class DashboardController extends Controller
                 $targetGrapari->increment($slotCol);
             }
         } else {
-            // Assign next available post_slot (1..5) for this GraPARI + Marketplace slot
+            // Assign next available post_slot (1..5) for this GraPARI + Marketplace slot within the post's month
             $usedPostSlots = SocialContent::where('grapari_id', $targetGrapariId)
                 ->where('marketplace_slot', $slot)
                 ->whereNotNull('post_slot')
+                ->whereBetween('published_at', [$targetMonthStart, $targetMonthEnd])
                 ->pluck('post_slot')
                 ->map(fn ($s) => (int) $s)
                 ->all();
@@ -379,7 +411,7 @@ class DashboardController extends Controller
                 'direct_chats' => $shares,
                 'status' => 'Published',
                 'is_featured' => ! empty($validated['set_featured']),
-                'published_at' => $extractedPublishedAt ?? now(),
+                'published_at' => $targetPublishedAt,
             ]);
 
             $targetGrapari = Grapari::find($targetGrapariId);
@@ -391,8 +423,12 @@ class DashboardController extends Controller
 
         $this->recalculateAllGrapariAndTrendMetrics();
 
-        return redirect()->route('dashboard')
-            ->with('success', "Postingan berhasil ditambahkan ke Marketplace {$slot} ({$targetGrapari?->name})!");
+        $postMonthKey = $targetPublishedAt->format('Y-m');
+        $postMonthLabel = $this->formatIndonesianMonthLabel($targetPublishedAt);
+        $redirectParams = $postMonthKey !== Carbon::now()->format('Y-m') ? ['month' => $postMonthKey] : [];
+
+        return redirect()->route('dashboard', $redirectParams)
+            ->with('success', "Postingan berhasil ditambahkan ke Marketplace {$slot} ({$targetGrapari?->name}) untuk periode {$postMonthLabel}!");
     }
 
     /**
@@ -448,24 +484,19 @@ class DashboardController extends Controller
 
         $this->recalculateAllGrapariAndTrendMetrics();
 
-        $graparis = Grapari::orderBy('rank')->get();
-        $contents = SocialContent::with('grapari')
-            ->orderByDesc('is_featured')
-            ->orderByDesc('published_at')
-            ->get();
-        $featuredContent = $contents->firstWhere('is_featured', true) ?? $contents->first();
-        $dailyMetrics = DailyMetric::orderBy('metric_date')->get();
-        $summary = $this->buildSummaryMetrics($graparis);
+        $selectedMonthStart = $this->resolveSelectedMonth($request->input('month'));
+        $monthlyData = $this->buildMonthlyDashboardData($selectedMonthStart);
 
         return response()->json([
             'success' => true,
             'updated_count' => $updatedCount,
             'synced_at' => now()->format('H:i:s'),
-            'summary' => $summary,
-            'featured_content' => $featuredContent,
-            'graparis' => $graparis,
-            'contents' => $contents,
-            'daily_metrics' => $dailyMetrics,
+            'selected_month' => $monthlyData['selectedMonth'],
+            'summary' => $monthlyData['summary'],
+            'featured_content' => $monthlyData['featuredContent'],
+            'graparis' => $monthlyData['graparis'],
+            'contents' => $monthlyData['contents'],
+            'daily_metrics' => $monthlyData['dailyMetrics'],
         ]);
     }
 
@@ -637,6 +668,210 @@ class DashboardController extends Controller
         }
 
         DailyMetric::insert($rows);
+    }
+
+    /**
+     * Resolve a requested YYYY-MM string into the start of that month, defaulting to the current running month.
+     */
+    protected function resolveSelectedMonth(mixed $requestedMonth): Carbon
+    {
+        if (is_string($requestedMonth) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requestedMonth) === 1) {
+            return Carbon::createFromFormat('Y-m', $requestedMonth, config('app.timezone'))->startOfMonth();
+        }
+
+        return Carbon::now()->startOfMonth();
+    }
+
+    /**
+     * Format a month date into Indonesian Month + Year (e.g. "Desember 2026").
+     */
+    protected function formatIndonesianMonthLabel(Carbon $date): string
+    {
+        $months = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        return ($months[$date->month] ?? $date->format('F')).' '.$date->year;
+    }
+
+    /**
+     * Build monthly dashboard datasets for the selected calendar month while preserving all previous months.
+     *
+     * @return array{
+     *     graparis: Collection<int, Grapari>,
+     *     contents: Collection<int, SocialContent>,
+     *     featuredContent: ?SocialContent,
+     *     dailyMetrics: Collection<int, object>,
+     *     summary: array<string, int|float>,
+     *     topGrapari: ?Grapari,
+     *     selectedMonth: string,
+     *     currentMonth: string,
+     *     selectedMonthLabel: string,
+     *     isCurrentMonth: bool,
+     *     availableMonths: array<int, array<string, mixed>>
+     * }
+     */
+    protected function buildMonthlyDashboardData(Carbon $selectedMonthStart): array
+    {
+        $monthStart = $selectedMonthStart->copy()->startOfMonth();
+        $monthEnd = $selectedMonthStart->copy()->endOfMonth();
+        $currentMonthStart = Carbon::now()->startOfMonth();
+        $selectedMonthKey = $monthStart->format('Y-m');
+        $currentMonthKey = $currentMonthStart->format('Y-m');
+        $isCurrentMonth = $selectedMonthKey === $currentMonthKey;
+
+        $dbGraparis = Grapari::orderBy('rank')->get();
+        $allContents = SocialContent::with('grapari')
+            ->orderByDesc('is_featured')
+            ->orderByDesc('published_at')
+            ->get();
+
+        $monthContents = $allContents->filter(function (SocialContent $content) use ($monthStart, $monthEnd): bool {
+            return $content->published_at !== null
+                && $content->published_at->betweenIncluded($monthStart, $monthEnd);
+        })->values();
+
+        $monthlyGraparis = $dbGraparis->map(function (Grapari $g) use ($allContents, $monthContents, $isCurrentMonth): Grapari {
+            $clone = clone $g;
+            $allBranch = $allContents->where('grapari_id', $g->id);
+            $monthBranch = $monthContents->where('grapari_id', $g->id);
+
+            $manualOffsetMp1 = max(0, (int) $g->marketplace_1_posts - $allBranch->where('marketplace_slot', 1)->count());
+            $manualOffsetMp2 = max(0, (int) $g->marketplace_2_posts - $allBranch->where('marketplace_slot', 2)->count());
+            $manualOffsetMp3 = max(0, (int) $g->marketplace_3_posts - $allBranch->where('marketplace_slot', 3)->count());
+
+            $mp1Posts = $monthBranch->where('marketplace_slot', 1)->count() + ($isCurrentMonth ? $manualOffsetMp1 : 0);
+            $mp2Posts = $monthBranch->where('marketplace_slot', 2)->count() + ($isCurrentMonth ? $manualOffsetMp2 : 0);
+            $mp3Posts = $monthBranch->where('marketplace_slot', 3)->count() + ($isCurrentMonth ? $manualOffsetMp3 : 0);
+            $totalContents = $mp1Posts + $mp2Posts + $mp3Posts;
+
+            $likes = (int) $monthBranch->sum('likes');
+            $comments = (int) $monthBranch->sum('comments');
+            $shares = (int) $monthBranch->sum('direct_chats');
+            $engTotal = $likes + $comments + $shares;
+
+            $clone->marketplace_1_posts = $mp1Posts;
+            $clone->marketplace_2_posts = $mp2Posts;
+            $clone->marketplace_3_posts = $mp3Posts;
+            $clone->total_contents = $totalContents;
+            $clone->likes = $likes;
+            $clone->comments = $comments;
+            $clone->direct_chats = $shares;
+            $clone->engagement_rate = $totalContents > 0
+                ? round(min(25, ($engTotal / max(1, $totalContents * 80)) * 100), 1)
+                : 0.0;
+
+            return $clone;
+        })->values();
+
+        $featuredContent = $monthContents->firstWhere('is_featured', true) ?? $monthContents->first();
+        $dailyMetrics = $this->buildMonthlyDailyMetrics($monthStart, $monthContents);
+        $summary = $this->buildSummaryMetrics($monthlyGraparis);
+        $topGrapari = $monthlyGraparis->sortByDesc(fn (Grapari $g): int => (int) $g->total_contents)->first()
+            ?? $monthlyGraparis->first();
+
+        $availableMonths = $this->buildAvailableMonths($allContents, $currentMonthStart, $monthStart);
+
+        return [
+            'graparis' => $monthlyGraparis,
+            'contents' => $monthContents,
+            'featuredContent' => $featuredContent,
+            'dailyMetrics' => $dailyMetrics,
+            'summary' => $summary,
+            'topGrapari' => $topGrapari,
+            'selectedMonth' => $selectedMonthKey,
+            'currentMonth' => $currentMonthKey,
+            'selectedMonthLabel' => $this->formatIndonesianMonthLabel($monthStart),
+            'isCurrentMonth' => $isCurrentMonth,
+            'availableMonths' => $availableMonths,
+        ];
+    }
+
+    /**
+     * Build daily chart baseline rows for any selected calendar month.
+     *
+     * @param  Collection<int, SocialContent>  $monthContents
+     * @return Collection<int, object>
+     */
+    protected function buildMonthlyDailyMetrics(Carbon $monthStart, Collection $monthContents): Collection
+    {
+        $shortMonths = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+
+        $daysInMonth = $monthStart->daysInMonth;
+        $groupedByDate = $monthContents->groupBy(function (SocialContent $content) use ($monthStart): string {
+            return ($content->published_at ?? $monthStart)->toDateString();
+        });
+
+        $rows = collect();
+        for ($day = 1; $day <= $daysInMonth; $day++) {
+            $date = $monthStart->copy()->day($day);
+            $dateStr = $date->toDateString();
+            $dayContents = $groupedByDate->get($dateStr, collect());
+
+            $rows->push((object) [
+                'metric_date' => $dateStr,
+                'label' => $date->day.' '.$shortMonths[$date->month],
+                'likes' => (int) $dayContents->sum('likes'),
+                'comments' => (int) $dayContents->sum('comments'),
+                'direct_chats' => (int) $dayContents->sum('direct_chats'),
+            ]);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Build selectable list of current running month + previous months + all archived months with data.
+     *
+     * @param  Collection<int, SocialContent>  $allContents
+     * @return array<int, array<string, mixed>>
+     */
+    protected function buildAvailableMonths(Collection $allContents, Carbon $currentMonthStart, Carbon $selectedMonthStart): array
+    {
+        $monthMap = [];
+        $currentKey = $currentMonthStart->format('Y-m');
+
+        $registerMonth = function (Carbon $date) use (&$monthMap, $currentKey, $allContents): void {
+            $mStart = $date->copy()->startOfMonth();
+            $key = $mStart->format('Y-m');
+            if (isset($monthMap[$key])) {
+                return;
+            }
+
+            $postCount = $allContents->filter(function (SocialContent $c) use ($key): bool {
+                return $c->published_at !== null && $c->published_at->format('Y-m') === $key;
+            })->count();
+
+            $monthMap[$key] = [
+                'key' => $key,
+                'label' => $this->formatIndonesianMonthLabel($mStart),
+                'is_current' => $key === $currentKey,
+                'post_count' => $postCount,
+            ];
+        };
+
+        $registerMonth($currentMonthStart);
+        $registerMonth($selectedMonthStart);
+
+        for ($i = 1; $i <= 5; $i++) {
+            $registerMonth($currentMonthStart->copy()->subMonths($i));
+        }
+
+        foreach ($allContents as $content) {
+            if ($content->published_at !== null) {
+                $registerMonth($content->published_at);
+            }
+        }
+
+        krsort($monthMap);
+
+        return array_values($monthMap);
     }
 
     public function resetDemo(): RedirectResponse

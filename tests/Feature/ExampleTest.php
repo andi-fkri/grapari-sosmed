@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Grapari;
 use App\Models\SocialContent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -98,6 +99,12 @@ class ExampleTest extends TestCase
         $response->assertSee('id="inputLikes" name="likes" min="0" value="0" readonly', false);
         $response->assertSee('id="inputComments" name="comments" min="0" value="0" readonly', false);
         $response->assertSee('id="inputShares" name="shares" min="0" value="0" readonly', false);
+        $response->assertDontSee('Tambah Konten Postingan Marketplace');
+        $response->assertDontSee('Pilih Nama GraPARI, Marketplace');
+        $response->assertDontSee('Otomatis dari Facebook');
+        $response->assertDontSee('🔍 Baca Link');
+        $response->assertSee('Baca Link');
+        $response->assertDontSee('Tidak dapat diedit manual');
         $response->assertSee('GraPARI Manado');
         $response->assertSee('GraPARI Ternate');
         $response->assertSee('GraPARI Tomohon');
@@ -188,7 +195,11 @@ class ExampleTest extends TestCase
                 'shares' => 0,
             ]);
 
-        $response->assertRedirect(route('dashboard'));
+        $expectedMonthKey = now()->subDays(5)->format('Y-m');
+        $currentMonthKey = now()->format('Y-m');
+        $expectedRedirectParams = $expectedMonthKey !== $currentMonthKey ? ['month' => $expectedMonthKey] : [];
+
+        $response->assertRedirect(route('dashboard', $expectedRedirectParams));
 
         $created = SocialContent::where('post_url', $fbUrl)->first();
         $this->assertNotNull($created);
@@ -202,7 +213,8 @@ class ExampleTest extends TestCase
         $this->assertSame(1, (int) $grapari->marketplace_2_posts);
         $this->assertSame(1, (int) $grapari->total_contents);
 
-        $dashboard = $this->withSession(['grapari_authenticated' => true])->get('/');
+        $dashboard = $this->withSession(['grapari_authenticated' => true])
+            ->get(route('dashboard', $expectedRedirectParams));
         $dashboard->assertOk();
         $dashboard->assertSee('href="'.$fbUrl.'"', false);
         $dashboard->assertSee('142');
@@ -274,5 +286,87 @@ class ExampleTest extends TestCase
         $detailDashboard->assertDontSee('Grafik Line Konten');
         $detailDashboard->assertSee("borderColor: '#E11D2B'", false);
         $detailDashboard->assertDontSee('Daftar Konten');
+    }
+
+    public function test_dashboard_tracks_current_running_month_in_realtime_while_preserving_previous_months(): void
+    {
+        $this->seed();
+        $manado = Grapari::where('short_name', 'Manado')->firstOrFail();
+
+        try {
+            Carbon::setTestNow(Carbon::create(2026, 11, 15, 10, 0, 0, config('app.timezone')));
+
+            $novUrl = 'https://www.facebook.com/share/p/novemberPost01/';
+            SocialContent::create([
+                'grapari_id' => $manado->id,
+                'marketplace_slot' => 1,
+                'post_slot' => 1,
+                'post_url' => $novUrl,
+                'title' => 'Promo November Manado',
+                'campaign_tag' => 'Paket JITU',
+                'banner_subtitle' => 'Promo Nov',
+                'platform' => 'Marketplace 1',
+                'likes' => 88,
+                'comments' => 11,
+                'direct_chats' => 5,
+                'status' => 'Published',
+                'published_at' => now()->copy(),
+            ]);
+
+            $novCurrentView = $this->withSession(['grapari_authenticated' => true])->get('/');
+            $novCurrentView->assertOk();
+            $novCurrentView->assertSee('November 2026');
+            $novCurrentView->assertDontSee('Real-Time • Bulan Berjalan');
+            $novCurrentView->assertDontSee('(Bulan Berjalan)');
+            $novCurrentView->assertSee('href="'.$novUrl.'"', false);
+
+            // Roll forward calendar month to December 2026
+            Carbon::setTestNow(Carbon::create(2026, 12, 4, 14, 0, 0, config('app.timezone')));
+
+            $decDefaultView = $this->withSession(['grapari_authenticated' => true])->get('/');
+            $decDefaultView->assertOk();
+            $decDefaultView->assertSee('Desember 2026');
+            $decDefaultView->assertDontSee('Real-Time • Bulan Berjalan');
+            $decDefaultView->assertDontSee('(Bulan Berjalan)');
+            $decDefaultView->assertDontSee('href="'.$novUrl.'"', false);
+            $decDefaultView->assertSee('value="2026-11"', false);
+            $decDefaultView->assertSee('value="2026-12"', false);
+
+            // Store a new December post and confirm it gets fresh post_slot = 1 for December
+            $desUrl = 'https://www.facebook.com/share/p/desemberPost01/';
+            Http::fake([
+                '*' => Http::response(
+                    '<html><head><meta property="og:title" content="Promo Desember Manado" /></head><body><script type="application/json">{"creation_time":'.now()->timestamp.',"reaction_count":{"count":55},"total_comment_count":8,"share_count":{"count":3}}</script></body></html>',
+                    200
+                ),
+            ]);
+
+            $this->withSession(['grapari_authenticated' => true])
+                ->post(route('contents.store'), [
+                    'grapari_id' => $manado->id,
+                    'marketplace_slot' => 1,
+                    'post_url' => $desUrl,
+                ])
+                ->assertRedirect(route('dashboard'));
+
+            $desContent = SocialContent::where('post_url', $desUrl)->firstOrFail();
+            $this->assertSame(1, (int) $desContent->post_slot);
+
+            // Current month (December) shows only desUrl, not novUrl
+            $decAfterStore = $this->withSession(['grapari_authenticated' => true])->get('/');
+            $decAfterStore->assertOk();
+            $decAfterStore->assertSee('href="'.$desUrl.'"', false);
+            $decAfterStore->assertDontSee('href="'.$novUrl.'"', false);
+
+            // Archived previous month (November) preserves novUrl cleanly and does not show desUrl
+            $novArchiveView = $this->withSession(['grapari_authenticated' => true])
+                ->get(route('dashboard', ['month' => '2026-11']));
+            $novArchiveView->assertOk();
+            $novArchiveView->assertSee('Arsip Bulan: November 2026');
+            $novArchiveView->assertSee('href="'.$novUrl.'"', false);
+            $novArchiveView->assertDontSee('href="'.$desUrl.'"', false);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 }
